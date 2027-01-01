@@ -7,10 +7,14 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createCatalog, titleId, escapeHtml } from './catalog-server.mjs';
 
-try {
-  process.loadEnvFile(process.env.RTVC_WEB_ENV_FILE || fileURLToPath(new URL('.env', import.meta.url)));
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
+const configEnv = (name) => process.env['OPENRTV_' + name] ?? process.env['RTVC_' + name];
+const envFile = configEnv('WEB_ENV_FILE') ?? fileURLToPath(new URL('.env', import.meta.url));
+if (envFile) {
+  try {
+    process.loadEnvFile(envFile);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
 const types = {
@@ -117,13 +121,13 @@ function sendStatic(req, res, asset, cache, robots, status = 200) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-const publicKey = process.env.RTVC_SUPABASE_PUBLISHABLE_KEY || '';
-const supabaseUrl = process.env.RTVC_SUPABASE_URL || '';
+const publicKey = configEnv('SUPABASE_PUBLISHABLE_KEY') || '';
+const supabaseUrl = configEnv('SUPABASE_URL') || '';
 if ((publicKey || supabaseUrl) &&
     (!/^sb_publishable_[\w-]+$/.test(publicKey) || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(supabaseUrl))) {
   throw new Error('Configura una URL de Supabase y su clave publicable.');
 }
-const desktop = process.env.RTVC_WEB_DESKTOP === '1';
+const desktop = configEnv('WEB_DESKTOP') === '1';
 const webCmsUrl = (process.env.OPENRTV_WEB_CMS_URL || '').replace(/\/+$/, '');
 const webHlsTemplate = process.env.OPENRTV_WEB_HLS_TEMPLATE || '';
 const webProviderName = process.env.OPENRTV_WEB_PROVIDER_NAME || 'Catálogo Web';
@@ -141,11 +145,11 @@ const config = {
 };
 
 const catalog = createCatalog();
-const configuredOrigin = !desktop && process.env.RTVC_WEB_PUBLIC_ORIGIN;
+const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
 const publicOrigin = configuredOrigin ? new URL(configuredOrigin) : null;
 if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.username || publicOrigin.password ||
     publicOrigin.pathname !== '/' || publicOrigin.search || publicOrigin.hash)) {
-  throw new Error('RTVC_WEB_PUBLIC_ORIGIN debe ser el origen HTTPS del dominio público.');
+  throw new Error('OPENRTV_WEB_PUBLIC_ORIGIN debe ser el origen HTTPS del dominio público.');
 }
 const homeTitle = 'Open RTV Colombia | Películas, series y documentales';
 const homeDescription = 'Reproductor abierto para películas, series, documentales, pódcast y canales en vivo con complementos configurables.';
@@ -359,8 +363,8 @@ async function handleRequest(req, res) {
   return sendStatic(req, res, asset, cache);
 }
 
-const certFile = process.env.RTVC_WEB_TLS_CERT;
-const keyFile = process.env.RTVC_WEB_TLS_KEY;
+const certFile = configEnv('WEB_TLS_CERT');
+const keyFile = configEnv('WEB_TLS_KEY');
 if (Boolean(certFile) !== Boolean(keyFile)) {
   throw new Error('Configura ambos archivos TLS para servir Open RTV Colombia por HTTPS.');
 }
@@ -371,7 +375,7 @@ const tls = certFile && {
   minVersion: 'TLSv1.2'
 };
 const server = tls ? createSecureServer({ ...tls, allowHTTP1: true }, handleRequest) : createHttpServer(handleRequest);
-const host = process.env.RTVC_WEB_HOST || '127.0.0.1';
+const host = configEnv('WEB_HOST') || '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
 const scheme = tls ? 'https://' : 'http://';
 void catalog.refresh();

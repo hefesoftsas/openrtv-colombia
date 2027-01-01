@@ -6,7 +6,7 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
 
 | Módulo / Carpeta | Descripción | Salida principal |
 | --- | --- | --- |
-| `:core` (`core/`) | Librería Android compartida (`co.rtvcplay.core`): Media3 ExoPlayer, Picture-in-Picture, subtítulos, gestos, `OfflineDownloadManager` (límite 0.5–12 GB), `ProviderStore`, `LaunchSplashView`, `VoiceSearchController`, `ProxyHandler`, `PlaybackRanking` y `api.js` | AAR interno consumido por `:mobile` y `:tv` |
+| `:core` (`core/`) | Librería Android compartida: Media3 ExoPlayer, Picture-in-Picture, subtítulos, gestos, `OfflineDownloadManager` (límite 0.5–12 GB), `ProviderStore`, `LaunchSplashView`, `VoiceSearchController`, `ProxyHandler`, `PlaybackRanking` y `api.js` | AAR interno consumido por `:mobile` y `:tv` |
 | `:mobile` (`mobile/`) | App Android para **teléfonos y tablets** (`com.openrtv.colombia.mobile`): asistente de 4 pasos, complementos `openrtv://install`, descargas privadas, navegación flotante estilo Netflix y diseño adaptativo para tablet | APK / AAB en `dist/` |
 | `:tv` (`tv/`) | App Android para **Android TV / Google TV** (`com.openrtv.colombia.tv`) con navegación D-pad y reproductor profesional | APK / AAB en `dist/` |
 | `web/` | Cliente **Web / PWA** compilado con Bun y servido por Node.js (HTTP/2 con TLS, Brotli/gzip, SEO y reto ALTCHA) | `web/build/` + servidor `node server.mjs` |
@@ -37,7 +37,7 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
    keytool -genkeypair -v -keystore openrtv-release.keystore \
      -alias openrtv -keyalg RSA -keysize 2048 -validity 10000
    ```
-3. Completa `storeFile`, `storePassword`, `keyAlias` y `keyPassword` en `keystore.properties` (o pasa las variables `RTVC_KEYSTORE_*` por entorno).
+3. Completa `storeFile`, `storePassword`, `keyAlias` y `keyPassword` en `keystore.properties`. Si usas variables de entorno, configura `OPENRTV_KEYSTORE_PATH`, `OPENRTV_KEYSTORE_PASS`, `OPENRTV_KEY_ALIAS` y `OPENRTV_KEY_PASS`.
 
 #### Compilar APK o App Bundle (Google Play)
 ```bash
@@ -50,8 +50,8 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
 Para apuntar a tu propio portal de complementos y activar Supabase:
 ```bash
 OPENRTV_ADDON_PORTAL_URL="https://TU-USUARIO.github.io/TU-PORTAL/" \
-RTVC_SUPABASE_URL="https://TU_PROJECT_REF.supabase.co" \
-RTVC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
+OPENRTV_SUPABASE_URL="https://TU_PROJECT_REF.supabase.co" \
+OPENRTV_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
 ./build-apk.sh mobile
 ```
 
@@ -64,8 +64,8 @@ adb -s IP:PUERTO_CONEXION install -r dist/openrtv-mobile-release.apk
 
 #### Emuladores Android
 ```bash
-./scripts/emulator.sh phone   # RTVCPlay_Phone (Pixel 8, API 35)
-./scripts/emulator.sh tablet  # RTVCPlay_Tablet (Pixel Tablet, API 35)
+./scripts/emulator.sh phone   # OpenRTV_Phone (Pixel 8, API 35)
+./scripts/emulator.sh tablet  # OpenRTV_Tablet (Pixel Tablet, API 35)
 ./scripts/emulator.sh stop    # Detener emuladores activos
 ```
 
@@ -73,7 +73,8 @@ adb -s IP:PUERTO_CONEXION install -r dist/openrtv-mobile-release.apk
 
 ### 2. Android TV / Google TV (`:tv`)
 
-Usa el mismo `keystore.properties` (o `RTVC_KEYSTORE_*`) de la raíz:
+Usa el mismo `keystore.properties` o las mismas variables de firma de Android móvil.
+
 ```bash
 # APK release para TV (dist/openrtv-tv-release.apk)
 ./build-apk.sh tv
@@ -97,7 +98,7 @@ adb -s IP_DEL_TV:5555 install -r dist/openrtv-tv-release.apk
 
 ```bash
 cd web
-cp .env.example .env   # Opcional: agrega RTVC_SUPABASE_URL y RTVC_SUPABASE_PUBLISHABLE_KEY
+cp .env.example .env   # Opcional: agrega OPENRTV_SUPABASE_URL y OPENRTV_SUPABASE_PUBLISHABLE_KEY
 bun install --frozen-lockfile
 bun run build
 bun run start
@@ -105,9 +106,9 @@ bun run start
 Abre `http://127.0.0.1:4173`.
 
 **Producción (HTTPS + SEO):**
-- Define `RTVC_WEB_HOST=0.0.0.0` y `PORT=4173` (o tu puerto preferido).
-- Termina TLS en tu proxy reverso (Nginx, Caddy, Cloudflare) **o** configura `RTVC_WEB_TLS_CERT` y `RTVC_WEB_TLS_KEY` para que Node sirva HTTP/2 con TLS directamente.
-- Define `RTVC_WEB_PUBLIC_ORIGIN=https://tu-dominio.com` para activar URLs canónicas, `/robots.txt`, `/sitemap.xml` y JSON-LD.
+- Define `OPENRTV_WEB_HOST=0.0.0.0` y `PORT=4173` (o tu puerto preferido).
+- Termina TLS en tu proxy reverso (Nginx, Caddy, Cloudflare) **o** configura `OPENRTV_WEB_TLS_CERT` y `OPENRTV_WEB_TLS_KEY` para que Node sirva HTTP/2 con TLS directamente.
+- Define `OPENRTV_WEB_PUBLIC_ORIGIN=https://tu-dominio.com` para activar URLs canónicas, `/robots.txt`, `/sitemap.xml` y JSON-LD.
 - Las reacciones y comentarios en navegador requieren HTTPS (o `127.0.0.1`/`localhost`).
 
 Consulta todos los detalles (red LAN en macOS, PWA e iOS/Safari, matriz de resoluciones) en [`web/README.md`](web/README.md).
@@ -131,9 +132,9 @@ bun run build --bundles nsis
 bun run build --bundles deb,appimage
 ```
 Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
-- **DMG Intel desde Apple Silicon:** instala el target Rust `x86_64-apple-darwin` y ejecuta `RTVC_DESKTOP_TARGET=x86_64-apple-darwin bun run build --bundles app,dmg --target x86_64-apple-darwin`.
+- **DMG Intel desde Apple Silicon:** instala el target Rust `x86_64-apple-darwin` y ejecuta `OPENRTV_DESKTOP_TARGET=x86_64-apple-darwin bun run build --bundles app,dmg --target x86_64-apple-darwin`.
 - **Firma local rápida en macOS:** `APPLE_SIGNING_IDENTITY=- bun run build --bundles app,dmg`.
-- **Compilación automática en la nube:** el workflow **Compilar Open RTV Colombia Desktop** ([`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)) genera los instaladores de macOS, Windows y Linux y los publica como artefactos descargables.
+- **Compilación en GitHub Actions:** un tag de versión genera los instaladores de macOS, Windows y Linux. Consulta [Publicar una versión](#publicar-una-versión).
 - **Comunidad con Supabase:** copia [`desktop/community.env.example`](desktop/community.env.example) como `community.env` en `com.openrtv.colombia.desktop` (ver [`desktop/README.md`](desktop/README.md)).
 
 ---
@@ -171,15 +172,15 @@ Plantilla completa en [`.env.example`](.env.example):
 
 | Variable | Clientes | Uso |
 | --- | --- | --- |
-| `RTVC_SUPABASE_URL` | Android, Web, Desktop | URL del proyecto (`https://<ref>.supabase.co`) |
-| `RTVC_SUPABASE_PUBLISHABLE_KEY` | Android, Web, Desktop | Clave pública moderna (`sb_publishable_...`). Nunca usar `service_role` |
+| `OPENRTV_SUPABASE_URL` | Android, Web, Desktop | URL del proyecto (`https://<ref>.supabase.co`) |
+| `OPENRTV_SUPABASE_PUBLISHABLE_KEY` | Android, Web, Desktop | Clave pública moderna (`sb_publishable_...`). Nunca usar `service_role` |
 | `OPENRTV_ADDON_PORTAL_URL` | Android (`:mobile`, `:tv`) | URL HTTPS del portal configurador externo |
-| `RTVC_KEYSTORE_PATH` / `RTVC_KEYSTORE_PASS` / `RTVC_KEY_ALIAS` / `RTVC_KEY_PASS` | Android (`:mobile`, `:tv`) | Alternativa por entorno a `keystore.properties` |
+| `OPENRTV_KEYSTORE_PATH` / `OPENRTV_KEYSTORE_PASS` / `OPENRTV_KEY_ALIAS` / `OPENRTV_KEY_PASS` | Android (`:mobile`, `:tv`) | Alternativa por entorno a `keystore.properties` |
 | `OPENRTV_WEB_CMS_URL` / `OPENRTV_WEB_HLS_TEMPLATE` / `OPENRTV_WEB_ARTWORK_ORIGIN` / `OPENRTV_WEB_PROVIDER_NAME` | Web | Catálogo CMS opcional en servidor (si se omite, no hay URL preconfigurada) |
-| `RTVC_WEB_HOST` / `PORT` | Web | Interfaz y puerto del servidor Node.js (por defecto `127.0.0.1:4173`) |
-| `RTVC_WEB_PUBLIC_ORIGIN` | Web | Origen HTTPS público (activa canonical URLs, `robots.txt` y `sitemap.xml`) |
-| `RTVC_WEB_TLS_CERT` / `RTVC_WEB_TLS_KEY` | Web | Certificado y clave privada opcionales para HTTP/2 + TLS directo |
-| `RTVC_DESKTOP_TARGET` | Desktop | Target de compilación cruzada del sidecar de Bun (ej. `x86_64-apple-darwin`) |
+| `OPENRTV_WEB_HOST` / `PORT` | Web | Interfaz y puerto del servidor Node.js (por defecto `127.0.0.1:4173`) |
+| `OPENRTV_WEB_PUBLIC_ORIGIN` | Web | Origen HTTPS público (activa canonical URLs, `robots.txt` y `sitemap.xml`) |
+| `OPENRTV_WEB_TLS_CERT` / `OPENRTV_WEB_TLS_KEY` | Web | Certificado y clave privada opcionales para HTTP/2 + TLS directo |
+| `OPENRTV_DESKTOP_TARGET` | Desktop | Target de compilación cruzada del sidecar de Bun (ej. `x86_64-apple-darwin`) |
 
 ---
 
@@ -201,8 +202,35 @@ Al abrir **Open RTV Colombia** por primera vez, el asistente de 4 pasos guía al
 
 ## Integración continua (GitHub Actions)
 
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — En cada push a `main` y pull request compila `web/`, verifica el servidor y los recursos PWA, y compila `:mobile:assembleDebug` y `:tv:assembleDebug`.
-- **[`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)** — Empaqueta instaladores de macOS (`app,dmg`), Windows (`nsis`) y Linux (`deb,appimage`) y los sube como artefactos descargables cuando cambian los archivos de `desktop/`, `web/` o la interfaz compartida.
+- **[`ci.yml`](.github/workflows/ci.yml)** compila la web, verifica los recursos PWA y comprueba la compilación Java de Android móvil y TV en cada push a `main` y pull request. Un nuevo push cancela las comprobaciones anteriores de la misma referencia.
+- **[`desktop.yml`](.github/workflows/desktop.yml)** genera el DMG para Apple Silicon, el instalador NSIS de Windows x64 y los paquetes Linux x64 `.deb` y `.AppImage` solo al subir un tag que empiece con `v`.
+- **[`pages.yml`](.github/workflows/pages.yml)** despliega el portal estático desde `addon-portal/` cuando cambia en `main` o cuando se ejecuta manualmente. La web/PWA completa se despliega aparte con [Bun y Node.js](web/README.md).
+
+### Publicar una versión
+
+1. Actualiza las versiones de escritorio y Android que vayas a distribuir. En Android, aumenta también el `versionCode` de cada app que publiques. Integra esos cambios en `main` y comprueba que el CI pasó.
+2. Crea un tag nuevo sobre ese commit de `main` y sube solo ese tag. Si el tag ya existe, usa una versión nueva.
+
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   version=1.0.3
+   git tag -a "v$version" -m "Open RTV Colombia $version"
+   git push origin "refs/tags/v$version"
+   ```
+
+3. En [Actions](https://github.com/hefesoftsas/openrtv-colombia/actions), abre **Compilar Open RTV Colombia Desktop** para ese tag y descarga los tres artefactos cuando termine. Compila los APK de móvil y TV desde el mismo tag en una copia de trabajo con acceso al keystore de producción usando `./build-apk.sh all`. Los archivos firmados quedan en `dist/`. Conserva la misma clave de firma para que Android acepte las actualizaciones.
+4. Reúne los seis instaladores en un directorio vacío. Usa nombres que incluyan `windows-x64`, `macos-arm64`, `linux-x64`, `android-mobile` o `android-tv` según corresponda. El portal usa esos nombres para encontrar las descargas del último release. Coloca una copia de `LICENSE` y `NOTICE` junto a los adjuntos.
+
+   ```bash
+   shasum -a 256 ./*.exe ./*.dmg ./*.deb ./*.AppImage ./*.apk > SHA256SUMS.txt
+   shasum -a 256 -c SHA256SUMS.txt
+   gh release create "v$version" --repo hefesoftsas/openrtv-colombia \
+     --verify-tag --draft --title "Open RTV Colombia v$version" \
+     ./*.exe ./*.dmg ./*.deb ./*.AppImage ./*.apk SHA256SUMS.txt LICENSE NOTICE
+   ```
+
+5. Revisa los adjuntos y las notas en el borrador. Publícalo desde GitHub Releases cuando esté listo. El portal consulta el último release público de GitHub para actualizar las descargas.
 
 ---
 
@@ -212,5 +240,5 @@ Este proyecto se distribuye bajo la **[Licencia Apache 2.0](LICENSE)** (ver tamb
 
 **Atribución obligatoria (Secciones 4(c) y 4(d) de Apache License 2.0):** si copias, haces fork, modificas o redistribuyes este proyecto —en código fuente o compilado (APK, AAB, web o escritorio)— debes:
 1. Incluir una copia de [`LICENSE`](LICENSE) y conservar intacto el archivo [`NOTICE`](NOTICE).
-2. Publicar una atribución visible al autor original (**Jose Douglas Ramirez / chibchombiano26**) y al repositorio original de **Open RTV Colombia** en la documentación, pantalla *Acerca de* o ficha de distribución.
+2. Publicar la atribución **hefesoftlabs** en la documentación, pantalla *Acerca de* o ficha de distribución.
 3. Indicar claramente cualquier cambio realizado sobre los archivos originales.

@@ -2,13 +2,15 @@ plugins {
     id 'com.android.library'
 }
 
-def rankingsUrl = providers.environmentVariable("RTVC_SUPABASE_URL").getOrElse("")
-def publishableKey = providers.environmentVariable("RTVC_SUPABASE_PUBLISHABLE_KEY").getOrElse("")
+def rankingsUrl = providers.environmentVariable("OPENRTV_SUPABASE_URL")
+        .orElse(providers.environmentVariable("RTVC_SUPABASE_URL")).getOrElse("")
+def publishableKey = providers.environmentVariable("OPENRTV_SUPABASE_PUBLISHABLE_KEY")
+        .orElse(providers.environmentVariable("RTVC_SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
 if (publishableKey && !publishableKey.startsWith("sb_publishable_")) {
-    throw new GradleException("RTVC_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key")
+    throw new GradleException("OPENRTV_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key")
 }
 if (rankingsUrl && !(rankingsUrl ==~ /(?i)https:\/\/[a-z0-9-]+\.supabase\.co\/?/)) {
-    throw new GradleException("RTVC_SUPABASE_URL requires the project's HTTPS Supabase URL")
+    throw new GradleException("OPENRTV_SUPABASE_URL requires the project's HTTPS Supabase URL")
 }
 
 android {

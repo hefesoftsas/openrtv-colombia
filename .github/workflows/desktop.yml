@@ -1,15 +1,9 @@
 name: Compilar Open RTV Colombia Desktop
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - '.github/workflows/desktop.yml'
-      - 'desktop/**'
-      - 'web/**'
-      - 'core/src/main/assets/www/**'
-      - 'mobile/src/main/assets/www/**'
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -23,12 +17,17 @@ jobs:
           - os: macos-15
             bundles: app,dmg
             artifact: macOS-Apple-Silicon
+            files: desktop/src-tauri/target/release/bundle/dmg/*.dmg
           - os: windows-2022
             bundles: nsis
             artifact: Windows-x64
+            files: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           - os: ubuntu-24.04
             bundles: deb,appimage
             artifact: Linux-x64
+            files: |
+              desktop/src-tauri/target/release/bundle/deb/*.deb
+              desktop/src-tauri/target/release/bundle/appimage/*.AppImage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -53,9 +52,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: OpenRTVColombia-${{ matrix.artifact }}
-          path: |
-            desktop/src-tauri/target/release/bundle/**/*.dmg
-            desktop/src-tauri/target/release/bundle/**/*.exe
-            desktop/src-tauri/target/release/bundle/**/*.deb
-            desktop/src-tauri/target/release/bundle/**/*.AppImage
+          path: ${{ matrix.files }}
           if-no-files-found: error

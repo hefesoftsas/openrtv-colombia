@@ -31,16 +31,16 @@ fn start(app: &tauri::AppHandle, window: tauri::WebviewWindow, origin: Url) {
         Err(_) => return show_error(&window),
     };
     command = command
-        .env("RTVC_WEB_HOST", HOST)
+        .env("OPENRTV_WEB_HOST", HOST)
         .env("PORT", PORT.to_string())
-        .env("RTVC_WEB_DESKTOP", "1")
-        .env("RTVC_WEB_TLS_CERT", "")
-        .env("RTVC_WEB_TLS_KEY", "")
-        .env("RTVC_WEB_ENV_FILE", "");
+        .env("OPENRTV_WEB_DESKTOP", "1")
+        .env("OPENRTV_WEB_TLS_CERT", "")
+        .env("OPENRTV_WEB_TLS_KEY", "")
+        .env("OPENRTV_WEB_ENV_FILE", "");
     if let Ok(config) = app.path().app_config_dir() {
         let path = config.join("community.env");
         if path.is_file() {
-            command = command.env("RTVC_WEB_ENV_FILE", path);
+            command = command.env("OPENRTV_WEB_ENV_FILE", path);
         }
     }
     let (mut events, child) = match command.spawn() {

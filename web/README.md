@@ -11,15 +11,31 @@ bun run start
 
 Abre http://127.0.0.1:4173. Bun genera la compilación en `web/build/` con JavaScript y CSS minificados y variantes Brotli y gzip. Node sirve esa compilación por HTTP/2 cuando hay TLS. Repite `bun run build` después de editar los archivos web. El servidor reutiliza el catálogo y las fichas de la aplicación móvil. El reproductor usa HLS nativo si está disponible y HLS.js en otros navegadores compatibles.
 
-Para habilitar un catálogo CMS opcional en servidor, configura `OPENRTV_WEB_CMS_URL`, `OPENRTV_WEB_HLS_TEMPLATE`, `OPENRTV_WEB_ARTWORK_ORIGIN` y `OPENRTV_WEB_PROVIDER_NAME` en `web/.env`. Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `RTVC_SUPABASE_URL` y `RTVC_SUPABASE_PUBLISHABLE_KEY` (consulta la [guía completa de Supabase](../supabase/README.md)). La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
+Para habilitar un catálogo CMS opcional en servidor, configura `OPENRTV_WEB_CMS_URL`, `OPENRTV_WEB_HLS_TEMPLATE`, `OPENRTV_WEB_ARTWORK_ORIGIN` y `OPENRTV_WEB_PROVIDER_NAME` en `web/.env`. Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `OPENRTV_SUPABASE_URL` y `OPENRTV_SUPABASE_PUBLISHABLE_KEY` (consulta la [guía completa de Supabase](../supabase/README.md)). La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
 
-Para servirlo en otro equipo, configura `RTVC_WEB_HOST` y `PORT` y termina TLS en el proxy de tu entorno o configura `RTVC_WEB_TLS_CERT` y `RTVC_WEB_TLS_KEY` con las rutas del certificado y la clave del servidor. Las reacciones de la comunidad y la publicación requieren HTTPS o una dirección de bucle local, además de almacenamiento local habilitado. Mi Lista y el progreso se guardan en el navegador. El voto comunitario del navegador y el del televisor usan identificadores independientes.
+Para servirlo en otro equipo, configura `OPENRTV_WEB_HOST` y `PORT` y termina TLS en el proxy de tu entorno o configura `OPENRTV_WEB_TLS_CERT` y `OPENRTV_WEB_TLS_KEY` con las rutas del certificado y la clave del servidor. Las reacciones de la comunidad y la publicación requieren HTTPS o una dirección de bucle local, además de almacenamiento local habilitado. Mi Lista y el progreso se guardan en el navegador. El voto comunitario del navegador y el del televisor usan identificadores independientes.
 
 ALTCHA valida cada comentario y respuesta en Supabase. Aplica las migraciones de ALTCHA y actualiza las aplicaciones Android antes de usar versiones antiguas para publicar. El widget usa desafíos de un solo uso y no requiere claves de otro proveedor.
 
 ## Red interna en macOS
 
-Para un despliegue interno en macOS, inicia Node con `web/.env.lan`, copiando `web/build/` y `web/server.mjs` al directorio de servicio y reiniciando el proceso. Conserva las claves privadas en la máquina que aloja la aplicación. Los comentarios y reacciones usan Supabase y la reproducción usa las fuentes configuradas, por lo que los dispositivos necesitan conexión a Internet.
+Desde la raíz del repositorio, compila el cliente web.
+
+```sh
+cd web
+bun install --frozen-lockfile
+bun run build
+```
+
+Configura `OPENRTV_WEB_HOST` con la interfaz de red local y `PORT` con el puerto del servicio en `web/.env.lan`. Para servir HTTPS directamente, añade las rutas `OPENRTV_WEB_TLS_CERT` y `OPENRTV_WEB_TLS_KEY`. Conserva las claves privadas en el servidor. Si ejecutas el servicio desde otro directorio, copia `build/`, `server.mjs` y `catalog-server.mjs` juntos.
+
+Desde `web/` o desde el directorio de servicio, inicia o reinicia Node con este comando.
+
+```sh
+node --env-file=.env.lan server.mjs
+```
+
+Los comentarios y reacciones usan Supabase y la reproducción usa las fuentes configuradas, por lo que los dispositivos necesitan conexión a Internet.
 
 ## Controles por pantalla
 
@@ -52,6 +68,6 @@ Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente 
 
 ## SEO y fichas públicas
 
-El despliegue interno y la app de escritorio indican a los buscadores que no indexen sus páginas. En un despliegue público propio, configura `RTVC_WEB_PUBLIC_ORIGIN` con el origen HTTPS del dominio autorizado. Ese modo activa URLs canónicas, robots.txt y un sitemap con las fichas conocidas del catálogo. Las fichas `/titulo/ID` incluyen título y sinopsis en el HTML que recibe el buscador.
+El despliegue interno y la app de escritorio indican a los buscadores que no indexen sus páginas. En un despliegue público propio, configura `OPENRTV_WEB_PUBLIC_ORIGIN` con el origen HTTPS del dominio autorizado. Ese modo activa URLs canónicas, robots.txt y un sitemap con las fichas conocidas del catálogo. Las fichas `/titulo/ID` incluyen título y sinopsis en el HTML que recibe el buscador.
 
 En Search Console, verifica ese dominio y envía su `/sitemap.xml` una vez que sea accesible desde Internet. Un resultado de Lighthouse mide la calidad técnica de una visita y no garantiza una posición en Google.

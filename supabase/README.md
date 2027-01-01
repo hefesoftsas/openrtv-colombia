@@ -18,8 +18,8 @@ Este proyecto funciona **sin Supabase** para catálogo, reproducción, *Mi Lista
 - Todas las tablas viven en el esquema privado **`rtvc_private`** con **Row Level Security (RLS)** habilitado y sin políticas públicas directas.
 - Los clientes **nunca** leen ni escriben tablas directamente: solo invocan funciones RPC `SECURITY DEFINER` expuestas en el esquema `public`.
 - Los clientes **solo necesitan dos valores públicos**:
-  - `RTVC_SUPABASE_URL` — debe cumplir `https://<ref>.supabase.co`
-  - `RTVC_SUPABASE_PUBLISHABLE_KEY` — debe usar el formato moderno con prefijo **`sb_publishable_...`**
+  - `OPENRTV_SUPABASE_URL` — debe cumplir `https://<ref>.supabase.co`
+  - `OPENRTV_SUPABASE_PUBLISHABLE_KEY` — debe usar el formato moderno con prefijo **`sb_publishable_...`**
 - Tanto [`core/build.gradle`](../core/build.gradle) como [`web/server.mjs`](../web/server.mjs) validan estrictamente ambos formatos. **Nunca** distribuyas la clave `service_role` ni la contraseña de PostgreSQL en ningún cliente ni repositorio.
 
 ---
@@ -96,8 +96,8 @@ Ten en cuenta que `core/build.gradle` y `web/server.mjs` exigen `https://<ref>.s
 ### Android (`:mobile` y `:tv`)
 Pasa las variables al compilar el APK o App Bundle:
 ```bash
-RTVC_SUPABASE_URL="https://TU_PROJECT_REF.supabase.co" \
-RTVC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
+OPENRTV_SUPABASE_URL="https://TU_PROJECT_REF.supabase.co" \
+OPENRTV_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
 ./build-apk.sh all
 ```
 También puedes compilar módulos individuales (`mobile`, `tv`, `aab`, `aab-mobile`, `aab-tv`).
@@ -108,8 +108,8 @@ cp web/.env.example web/.env
 ```
 Edita `web/.env`:
 ```env
-RTVC_SUPABASE_URL=https://TU_PROJECT_REF.supabase.co
-RTVC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_TU_CLAVE
+OPENRTV_SUPABASE_URL=https://TU_PROJECT_REF.supabase.co
+OPENRTV_SUPABASE_PUBLISHABLE_KEY=sb_publishable_TU_CLAVE
 ```
 Luego ejecuta `bun run build && bun run start` dentro de `web/`. En la web, el servidor también expone `/api/comment-challenge` como proxy ligero hacia `rtvc_altcha_challenge`.
 
@@ -153,8 +153,8 @@ La segunda llamada debe devolver un JSON con `algorithm`, `challenge`, `maxnumbe
   WHERE id = 1;
   ```
   Los desafíos pendientes expiran en 5 minutos y se regeneran automáticamente.
-- **Error `RTVC_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key`:** asegúrate de copiar la **Publishable Key** (`sb_publishable_...`), no el JWT `anon` ni `service_role`.
-- **Error `RTVC_SUPABASE_URL requires the project's HTTPS Supabase URL`:** usa `https://TU_PROJECT_REF.supabase.co` sin rutas adicionales.
+- **Error `OPENRTV_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key`:** asegúrate de copiar la **Publishable Key** (`sb_publishable_...`), no el JWT `anon` ni `service_role`.
+- **Error `OPENRTV_SUPABASE_URL requires the project's HTTPS Supabase URL`:** usa `https://TU_PROJECT_REF.supabase.co` sin rutas adicionales.
 - **Error con `pg_cron` al ejecutar `20270101010100_rtvc_tv_cleanup.sql`:** habilita primero `pg_cron` en **Database → Extensions**. Si usas una instancia sin `pg_cron`, puedes omitir esa migración y programar la limpieza manualmente desde un job externo.
 - **Comentarios ALTCHA rechazados por expiración (`captcha_invalid`):** cada desafío vence a los **5 minutos** y solo puede usarse una vez. Verifica que el reloj del dispositivo esté sincronizado.
 - **Reacciones o comentarios deshabilitados en navegador:** en Web/PWA requieren **HTTPS** o `127.0.0.1`/`localhost` y almacenamiento local habilitado.

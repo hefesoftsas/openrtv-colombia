@@ -11,7 +11,7 @@ const platforms = {
 };
 const [hostBun, hostRust] = platforms[process.platform] || [];
 const hostArch = { arm64: "aarch64", x64: "x86_64" }[process.arch];
-const target = process.env.RTVC_DESKTOP_TARGET || hostArch + "-" + hostRust;
+const target = (process.env.OPENRTV_DESKTOP_TARGET ?? process.env.RTVC_DESKTOP_TARGET) || hostArch + "-" + hostRust;
 const [arch, ...platformParts] = target.split("-");
 const rustPlatform = platformParts.join("-");
 const bunPlatform = Object.values(platforms).find(([, rust]) => rust === rustPlatform)?.[0];

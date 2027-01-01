@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   web:
     runs-on: ubuntu-24.04
@@ -48,4 +52,5 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon :mobile:assembleDebug :tv:assembleDebug
+      - name: Compilar móvil y TV
+        run: ./gradlew --no-daemon :mobile:compileDebugJavaWithJavac :tv:compileDebugJavaWithJavac

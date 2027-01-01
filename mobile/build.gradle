@@ -8,10 +8,11 @@ if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
 
-def releaseStorePath = System.getenv("RTVC_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
-def releaseStorePass = System.getenv("RTVC_KEYSTORE_PASS") ?: keystoreProps.getProperty("storePassword")
-def releaseKeyAlias = System.getenv("RTVC_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
-def releaseKeyPass = System.getenv("RTVC_KEY_PASS") ?: keystoreProps.getProperty("keyPassword")
+def signingEnv = { name -> System.getenv("OPENRTV_${name}") ?: System.getenv("RTVC_${name}") }
+def releaseStorePath = signingEnv("KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+def releaseStorePass = signingEnv("KEYSTORE_PASS") ?: keystoreProps.getProperty("storePassword")
+def releaseKeyAlias = signingEnv("KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+def releaseKeyPass = signingEnv("KEY_PASS") ?: keystoreProps.getProperty("keyPassword")
 def hasReleaseKeystore = releaseStorePath && rootProject.file(releaseStorePath).exists() && releaseStorePass && releaseKeyAlias && releaseKeyPass
 
 android {
