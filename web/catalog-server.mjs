@@ -162,9 +162,9 @@ export function createCatalog() {
     if (!valid) return null;
     const cached = titles.get(valid);
     if (cached && Date.now() - cached.at < ttl) return cached.value;
-    const data = await upstream('/api/v1/node/' + valid);
+    const data = await upstream('/api/v1/node/production/' + valid);
     if (!data) return null;
-    const value = card(data);
+    const value = card({ ...data, id: valid, image: data.resource?.image || data.image });
     titles.set(valid, { at: Date.now(), value });
     return value;
   }

@@ -379,7 +379,7 @@ async function handleRequest(req, res) {
       res.writeHead(302, { Location: artwork.redirect, 'Cache-Control': 'no-store' });
       return res.end();
     }
-    return sendStatic(req, res, artwork, 'public, max-age=2592000, stale-while-revalidate=604800');
+    return sendStatic(req, res, artwork, 'public, max-age=2592000, stale-while-revalidate=604800, no-transform');
   }
   if (url.pathname === '/service-worker.js') return sendStatic(req, res, serviceWorker, 'no-cache');
   if (url.pathname === '/api/comment-challenge') {

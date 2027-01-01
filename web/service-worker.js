@@ -12,12 +12,16 @@ async function loadArtwork(request) {
   if (saved) return { response: saved };
 
   const response = await fetch(request);
-  const bytes = Number(response.headers.get("content-length"));
-  if (!response.ok || bytes <= 0 || bytes > 900000) return { response };
-  const write = cache.put(request, response.clone()).then(async () => {
+  const length = response.headers.get("content-length");
+  if (!response.ok || response.redirected || Number(length) > 900000) return { response };
+  const copy = response.clone();
+  const write = (async () => {
+    const bytes = length === null ? (await copy.clone().arrayBuffer()).byteLength : Number(length);
+    if (!bytes || bytes > 900000) return;
+    await cache.put(request, copy);
     const entries = await cache.keys();
     await Promise.all(entries.slice(0, Math.max(0, entries.length - artworkLimit)).map((entry) => cache.delete(entry)));
-  }).catch(() => {});
+  })().catch(() => {});
   return { response, write };
 }
 
