@@ -142,6 +142,7 @@ Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
 
 El portal web vive **fuera** de los APKs y se publica automáticamente en GitHub Pages mediante [`.github/workflows/pages.yml`](.github/workflows/pages.yml):
 - Portal interactivo (Móvil / Tablet y Android TV): `https://hefesoftsas.github.io/openrtv-colombia/`
+- Política de privacidad (Google Play): `https://hefesoftsas.github.io/openrtv-colombia/privacidad.html`
 - Manifiesto directo (usado por *Auto-configurar 1 clic* en TV): `https://hefesoftsas.github.io/openrtv-colombia/manifests/medios-publicos-co.json`
 
 Para alojar tu propio fork, publica `addon-portal/` en GitHub Pages o Cloudflare Pages y compila con `OPENRTV_ADDON_PORTAL_URL`. Consulta [`addon-portal/README.md`](addon-portal/README.md).

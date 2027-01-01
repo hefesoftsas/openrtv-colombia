@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Política de Privacidad · Open RTV Colombia</title>
+  <meta name="description" content="Política de privacidad de las aplicaciones Open RTV Colombia para Android, Android TV, Web y Escritorio." />
+  <meta name="theme-color" content="#0C0D10" />
+  <link rel="icon" type="image/svg+xml" href="assets/openrtv-icon.svg" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0C0D10;
+      --surface: #14161B;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F4F5F7;
+      --muted: #9AA3B2;
+      --subtle: #6E7787;
+      --accent-bright: #22D3EE;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+    }
+    a { color: var(--accent-bright); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 24px; }
+    .header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(12, 13, 16, 0.88);
+      position: sticky;
+      top: 0;
+    }
+    .header-inner {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--text);
+    }
+    .brand:hover { text-decoration: none; }
+    .brand img { width: 26px; height: 26px; display: block; }
+    .back { font-size: 13.5px; color: var(--muted); }
+    main { flex: 1; padding: 48px 0 64px; }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 4vw, 34px);
+      font-weight: 650;
+      letter-spacing: -0.025em;
+    }
+    .updated { font-size: 13px; color: var(--subtle); margin: 0 0 32px; }
+    h2 {
+      margin: 30px 0 10px;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #FFFFFF;
+    }
+    p, li { font-size: 14.5px; color: var(--muted); }
+    ul { padding-left: 20px; margin: 8px 0 14px; }
+    li { margin-bottom: 6px; }
+    strong { color: #E5E7EB; font-weight: 500; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: #E2E8F0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 20px 0 28px;
+      font-size: 12.5px;
+      color: var(--subtle);
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="./">
+        <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" />
+        <span>Open RTV Colombia</span>
+      </a>
+      <a class="back" href="./">Volver al inicio</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Política de Privacidad</h1>
+    <p class="updated">Última actualización: 1 de enero de 2027</p>
+
+    <p>
+      Esta política describe cómo las aplicaciones de código abierto <strong>Open RTV Colombia</strong> (<code>com.openrtv.colombia.mobile</code> para Android móvil/tablet y <code>com.openrtv.colombia.tv</code> para Android TV / Google TV, además de las versiones Web y Escritorio) manejan la información del usuario.
+    </p>
+    <p>
+      <strong>Responsable:</strong> Hefesoft SAS / Jose Douglas Ramirez (proyecto abierto publicado bajo licencia Apache 2.0 en <a href="https://github.com/hefesoftsas/openrtv-colombia" target="_blank" rel="noopener">github.com/hefesoftsas/openrtv-colombia</a>).
+    </p>
+
+    <h2>1. No recopilamos datos personales ni exigimos cuenta</h2>
+    <p>
+      Open RTV Colombia no requiere registro, correo electrónico, número telefónico ni contraseña. No incluimos SDKs de publicidad, rastreadores de terceros ni analítica comportamental.
+    </p>
+
+    <h2>2. Datos almacenados localmente en tu dispositivo</h2>
+    <p>Los siguientes datos se guardan exclusivamente dentro del almacenamiento privado de la aplicación en tu dispositivo y nunca se venden ni se exportan:</p>
+    <ul>
+      <li><strong>Preferencias y progreso:</strong> <em>Mi Lista</em>, punto de reproducción (<em>Seguir viendo</em>), configuración del <em>Modo Niños</em> y búsquedas recientes.</li>
+      <li><strong>Fuentes configuradas:</strong> URLs y nombres de los complementos o proveedores agregados voluntariamente por el usuario.</li>
+      <li><strong>Descargas sin conexión (Android):</strong> copias temporales cifradas/privadas dentro del espacio interno de la app (con límite configurable entre 0.5 GB y 12 GB), no accesibles como archivos externos.</li>
+    </ul>
+    <p>Puedes eliminar todos estos datos en cualquier momento desde los ajustes del sistema (<em>Almacenamiento → Borrar datos</em>) o desinstalando la aplicación.</p>
+
+    <h2>3. Permisos solicitados y su finalidad</h2>
+    <ul>
+      <li><code>INTERNET</code> y <code>ACCESS_NETWORK_STATE</code>: necesarios para reproducir transmisiones, consultar los complementos configurados y detectar si el dispositivo está en línea.</li>
+      <li><code>ACCESS_WIFI_STATE</code> y <code>CHANGE_WIFI_MULTICAST_STATE</code> (móvil/tablet): utilizados únicamente para descubrir dispositivos compatibles (Chromecast / Cast) en tu red local cuando decides transmitir.</li>
+      <li><code>RECORD_AUDIO</code>: se usa únicamente para la búsqueda por voz cuando pulsas el botón del micrófono. El audio se procesa mediante el servicio de reconocimiento de voz del sistema operativo; Open RTV Colombia no graba, almacena ni transmite audio a servidores propios.</li>
+      <li><code>POST_NOTIFICATIONS</code> y <code>FOREGROUND_SERVICE_DATA_SYNC</code> (móvil/tablet): se utilizan para mostrar el progreso de descargas iniciadas por el usuario (con control de pausa), avisar cuando finaliza una descarga y notificar novedades del catálogo configurado.</li>
+      <li><code>WAKE_LOCK</code> y <code>RECEIVE_BOOT_COMPLETED</code> (móvil/tablet): permiten evitar interrupciones durante una descarga activa y reprogramar la comprobación periódica de novedades.</li>
+    </ul>
+
+    <h2>4. Fuentes externas y servicios opcionales</h2>
+    <ul>
+      <li><strong>Proveedores elegidos por el usuario:</strong> Open RTV Colombia es un reproductor independiente y no incluye catálogos de terceros preinstalados. Al conectarte a una fuente externa (manifiesto JSON, servidor CMS, lista M3U o catálogo libre Creative Commons), tu dispositivo realiza solicitudes HTTPS directamente a ese servidor, sujeto a las políticas de privacidad de dicho proveedor.</li>
+      <li><strong>Metadatos públicos:</strong> opcionalmente la app consulta información pública de títulos y reparto (por ejemplo, IMDb, Rotten Tomatoes y Wikipedia) para mostrar sinopsis, calificaciones y biografías.</li>
+      <li><strong>Funciones comunitarias opcionales (Supabase):</strong> si la compilación o instancia tiene habilitado Supabase, los votos, rankings y comentarios usan un identificador anónimo generado localmente en el dispositivo y protección anti-spam <strong>ALTCHA</strong> (prueba de trabajo sin seguimiento ni servicios CAPTCHA de terceros).</li>
+    </ul>
+
+    <h2>5. Menores de edad</h2>
+    <p>
+      La aplicación ofrece un <em>Modo Niños</em> opcional para filtrar visualmente el contenido marcado como infantil dentro de la fuente configurada. No recopilamos información personal de menores de forma intencionada.
+    </p>
+
+    <h2>6. Cambios y contacto</h2>
+    <p>
+      Cualquier actualización a esta política se publicará en esta misma dirección junto con la fecha de revisión. Si tienes dudas, reportes de seguridad o solicitudes relacionadas con privacidad, contáctanos a través del repositorio oficial en <a href="https://github.com/hefesoftsas/openrtv-colombia/issues" target="_blank" rel="noopener">GitHub Issues</a>.
+    </p>
+  </main>
+
+  <footer>
+    <div class="container">
+      Open RTV Colombia · Hefesoft SAS · Licencia Apache 2.0
+    </div>
+  </footer>
+</body>
+</html>
