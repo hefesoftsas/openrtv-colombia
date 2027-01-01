@@ -237,7 +237,7 @@
     scrubTime.hidden = false;
   }
   const isTrailer = () => String(content.itemId).startsWith("trailer:");
-  const canDiscuss = () => !content.isLive && !isTrailer() && !document.body.classList.contains("kids-mode") && community.canDiscuss(content.itemId);
+  const canDiscuss = () => !content.offlineDownload && !content.isLive && !isTrailer() && !document.body.classList.contains("kids-mode") && community.canDiscuss(content.itemId);
   const streamUrl = (item) => api.safeMediaUrl(item.streamUrl);
   const report = () => {
     if (!content || !media || content.isLive || isTrailer()) return;
@@ -675,17 +675,18 @@
     target.textTracks?.addEventListener("change", () => { if (active()) updateCaptions(target); });
 
     try {
-      const asset = item.assetId || (item.videoNodeId && await api.getEpisodeAssetId(item.videoNodeId));
+      const direct = streamUrl(item);
+      const asset = !direct && (item.assetId || (item.videoNodeId && await api.getEpisodeAssetId(item.videoNodeId)));
       if (!active()) return;
-      const source = streamUrl(item) || (asset && api.safeMediaUrl(
+      const source = direct || (asset && api.safeMediaUrl(
         (content.baseUrlHls || api.getBaseUrlHls()).replace("[node:field_asset_id]", encodeURIComponent(asset))
       ));
       if (!source) return fail();
       const isHls = /\.m3u8(?:$|[?#])/i.test(source);
-      if (isHls && !target.canPlayType("application/vnd.apple.mpegurl")) {
-        const Hls = await hlsLibrary();
-        if (!active()) return;
-        if (!Hls?.isSupported()) return fail();
+      const nativeHls = isHls && target.canPlayType("application/vnd.apple.mpegurl");
+      const Hls = isHls && (content.offlineDownload || !nativeHls) ? await hlsLibrary() : null;
+      if (!active()) return;
+      if (Hls?.isSupported()) {
         hls = new Hls({ capLevelToPlayerSize: true });
         hls.on(Hls.Events.MANIFEST_PARSED, play);
         hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => updateCaptions(target));
@@ -694,6 +695,7 @@
         hls.loadSource(source);
         hls.attachMedia(target);
       } else {
+        if (isHls && !nativeHls) return fail();
         target.src = source;
         play();
       }

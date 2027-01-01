@@ -3,6 +3,8 @@
 
   const API = window.RTVC_API;
   const web = window.RTVC_WEB_CONFIG;
+  const webDownloads = window.RTVC_OFFLINE;
+  const downloadBridge = webDownloads || window.AndroidMobile;
   const artwork = web?.artwork || JSON.parse(document.querySelector('meta[name="rtvc-artwork"]')?.content || "{}");
   const webArtwork = web?.backendOrigin ? Object.fromEntries(Object.entries(artwork).map(
     ([source, path]) => [source, new URL(path, web.backendOrigin).href]
@@ -151,7 +153,7 @@
     lastLiveRefreshAt: 0,
     renderedRankings: null,
     cardRegistry: new Map(),
-    downloads: { totalBytes: 0, limitBytes: 5 * 1024 * 1024 * 1024, freeDeviceBytes: 0, limitReached: false, items: [] },
+    downloads: { totalBytes: 0, limitBytes: (webDownloads ? 12 : 5) * 1024 * 1024 * 1024, freeDeviceBytes: 0, limitReached: false, items: [] },
     downloadsById: new Map(),
     downloadsSeriesKey: null,
     dlLimitOpen: false,
@@ -163,7 +165,7 @@
 
   function formatBytes(bytes) {
     const b = Math.max(0, Number(bytes) || 0);
-    if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
+    if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`;
     if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
     return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
@@ -176,7 +178,8 @@
   }
 
   function getDownloadEntry(itemId, episodeId) {
-    return state.downloadsById.get(makeDownloadId(itemId, episodeId)) || null;
+    const id = webDownloads ? webDownloads.downloadId(itemId, episodeId) : makeDownloadId(itemId, episodeId);
+    return state.downloadsById.get(id) || null;
   }
 
   const DL_MIN_GB = 0.5;
@@ -206,7 +209,7 @@
     const limitBytes = (rawLimit <= 0 || rawLimit > maxBytes) ? maxBytes : Math.max(minBytes, rawLimit);
     const freeDeviceBytes = typeof data?.freeDeviceBytes === "number" ? Math.max(0, data.freeDeviceBytes) : (state.downloads.freeDeviceBytes || 0);
     const limitReached = totalBytes >= limitBytes;
-    state.downloads = { totalBytes, limitBytes, freeDeviceBytes, limitReached, items };
+    state.downloads = { totalBytes, limitBytes, freeDeviceBytes, storageEstimated: data?.storageEstimated, limitReached, items };
     state.downloadsById = new Map(items.map((it) => [it.downloadId, it]));
     const count = items.length;
     document.querySelectorAll(".downloads-badge").forEach((el) => {
@@ -224,6 +227,7 @@
   }
 
   function syncDownloadsFromNative() {
+    if (webDownloads) return webDownloads.refresh();
     try {
       const raw = window.AndroidMobile?.getDownloadsJson?.();
       if (raw) applyDownloadsSnapshot(JSON.parse(raw));
@@ -237,7 +241,7 @@
     if (entry.state === "completed") {
       return { cls: "dl-done", html: labelMode ? `${ICONS.check} Descargado` : ICONS.check, title: "Descargado en la app" };
     }
-    if (entry.state === "failed") {
+    if (entry.state === "failed" || (webDownloads && entry.state === "paused")) {
       return { cls: "dl-paused", html: labelMode ? `${ICONS.refresh} Reintentar` : ICONS.refresh, title: "Reintentar descarga" };
     }
     if (entry.state === "paused") {
@@ -267,7 +271,7 @@
   }
 
   function handleDownloadToggle(payload) {
-    const bridge = window.AndroidMobile;
+    const bridge = downloadBridge;
     if (!bridge?.downloadItem) {
       showToast("Las descargas solo están disponibles en la app Android.");
       return;
@@ -306,7 +310,7 @@
         openDownloadLimitModal();
         return;
       }
-      showToast("Reanudando descarga…");
+      showToast(webDownloads ? "Reintentando descarga…" : "Reanudando descarga…");
     } else if (entry.state === "completed") {
       bridge.removeDownload(entry.downloadId);
       showToast("Descarga eliminada de la app");
@@ -1619,12 +1623,15 @@
   }
 
   // ====== DOWNLOADS (100% OFFLINE — 2-LEVEL SERIES FOLDERS) ======
+  const downloadSeriesKey = (entry) => webDownloads
+    ? JSON.stringify([entry.providerId, entry.itemId]) : String(entry.itemId || entry.title || "serie");
+
   function buildDownloadSeriesGroups(items) {
     const moviesAndAudio = [];
     const seriesGroups = new Map();
     for (const it of items) {
       if (it.episodeId && it.mediaType !== "audio") {
-        const key = String(it.itemId || it.title || "serie");
+        const key = downloadSeriesKey(it);
         if (!seriesGroups.has(key)) {
           seriesGroups.set(key, {
             key,
@@ -1677,7 +1684,8 @@
       `${itemCount} ${itemCount === 1 ? "elemento" : "elementos"}`,
       "Solo en Open RTV Colombia"
     ];
-    if (free > 0) subParts.push(`Libre: ${formatBytes(free)}`);
+    if (webDownloads && state.downloads.storageEstimated) subParts.push(`Cuota disponible del navegador: ${formatBytes(free)}`);
+    else if (free > 0) subParts.push(`Libre: ${formatBytes(free)}`);
     return `<div class="dl-privacy-card">
       <div class="dl-privacy-top">
         <div style="min-width:0;flex:1;">
@@ -1726,7 +1734,8 @@
     }
     if (summaryEl) {
       const parts = [`En uso: ${formatBytes(used)}`];
-      if (free > 0) parts.push(`Espacio libre en dispositivo: ${formatBytes(free)}`);
+      if (webDownloads && state.downloads.storageEstimated) parts.push(`Cuota disponible del navegador: ${formatBytes(free)}`);
+      else if (free > 0) parts.push(`Espacio libre en dispositivo: ${formatBytes(free)}`);
       summaryEl.textContent = parts.join(" · ");
     }
     if (warnEl) {
@@ -1828,9 +1837,9 @@
       else if (it.state === "downloading") statusLabel = state.isOnline ? `Descargando ${it.percent || 0}%` : "Sin conexión · en espera";
       else if (it.state === "paused") {
         if (it.pausedByLimit) statusLabel = `Pausado · límite alcanzado (${formatLimitBytes(state.downloads.limitBytes)})`;
-        else statusLabel = state.isOnline ? `Pausado · ${it.percent || 0}%` : "Sin conexión · espera a conectarte";
+        else statusLabel = state.isOnline ? (webDownloads ? "En pausa · toca reintentar" : `Pausado · ${it.percent || 0}%`) : "Sin conexión · espera a conectarte";
       }
-      else if (it.state === "failed") statusLabel = state.isOnline ? "Error · toca reintentar" : "Sin conexión · espera a conectarte";
+      else if (it.state === "failed") statusLabel = state.isOnline ? (webDownloads && it.error || "Error · toca reintentar") : "Sin conexión · espera a conectarte";
       const meta = [omitSeason ? "" : it.seasonTitle, sizeStr, statusLabel].filter(Boolean).join(" · ");
       const resumeDisabled = !state.isOnline;
       return `<div class="dl-card">
@@ -1846,7 +1855,7 @@
         </button>
         <div class="dl-actions">
           ${isActive ? `<button class="dl-icon-btn" data-action="dl-pause" data-dl-id="${esc(it.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>` : ""}
-          ${isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
+          ${isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" || webDownloads ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
           <button class="dl-icon-btn danger" data-action="dl-remove" data-dl-id="${esc(it.downloadId)}" aria-label="Eliminar">${ICONS.trash}</button>
         </div>
       </div>`;
@@ -1942,11 +1951,11 @@
         return;
       }
       if (entry.state === "failed") {
-        window.AndroidMobile?.resumeDownload?.(dlId);
+        downloadBridge?.resumeDownload?.(dlId);
         showToast("Reintentando descarga…");
       } else if (entry.state === "paused") {
-        window.AndroidMobile?.resumeDownload?.(dlId);
-        showToast("Reanudando descarga…");
+        downloadBridge?.resumeDownload?.(dlId);
+        showToast(webDownloads ? "Reintentando descarga…" : "Reanudando descarga…");
       } else {
         showToast(`Descargando (${entry.percent || 0}%). Espera a que termine para ver sin conexión.`);
       }
@@ -1956,7 +1965,7 @@
     const isSeriesEp = Boolean(entry.episodeId && entry.mediaType !== "audio");
     const siblings = isSeriesEp
       ? state.downloads.items
-          .filter((it) => it.itemId === entry.itemId && it.state === "completed" && it.mediaType !== "audio")
+          .filter((it) => it.itemId === entry.itemId && it.providerId === entry.providerId && it.state === "completed" && it.mediaType !== "audio")
           .sort((a, b) => (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0))
       : [];
 
@@ -1985,6 +1994,7 @@
         artworkUrl: "",
         mediaType: "video",
         isLive: false,
+        offlineDownload: Boolean(webDownloads),
         resumePositionMs: resumeMs,
         playlist,
         playlistIndex: idx,
@@ -2005,6 +2015,7 @@
       isLive: false,
       streamUrl: entry.streamUrl || "",
       assetId: entry.assetId || "",
+      offlineDownload: Boolean(webDownloads),
       resumePositionMs: resumeMs,
       synopsis: entry.synopsis || "",
       year: entry.year || ""
@@ -2226,7 +2237,8 @@
         </div>
       </div>` : "";
 
-    const isUnitaryDownloadable = Boolean(detail.videoAssetId && !(detail.seasons && detail.seasons.length));
+    const isUnitaryDownloadable = Boolean(!detail.seasons?.length && (webDownloads
+      ? !detail.isLive && (detail.videoAssetId || detail.streamUrl) : detail.videoAssetId));
     const mainDlVisual = isUnitaryDownloadable ? dlBtnVisual(getDownloadEntry(detail.id, ""), true) : null;
 
     detailContent.innerHTML = `
@@ -2611,7 +2623,7 @@
     if (state.tab === "inicio" && !state.homeSectionView) renderHero();
   }
 
-  const canBrowseOffline = (tab) => web && (tab === "inicio" || tab === "milista");
+  const canBrowseOffline = (tab) => web && (tab === "inicio" || tab === "milista" || (webDownloads && tab === "descargas"));
 
   function applyOfflineUiState(isOnline, opts = {}) {
     const prev = state.isOnline;
@@ -2619,7 +2631,7 @@
     if (web) {
       document.documentElement.classList.toggle("web-offline", !state.isOnline);
       if (offlineBanner) offlineBanner.hidden = state.isOnline;
-      if (offlineGoDl) offlineGoDl.hidden = true;
+      if (offlineGoDl) offlineGoDl.hidden = !webDownloads || state.isOnline || state.tab === "descargas";
       if (!state.isOnline) {
         previewEngine.stop();
         if (!canBrowseOffline(state.tab)) switchTab("inicio");
@@ -2831,6 +2843,7 @@
             isLive: false,
             videoNodeId: String(ep.videoNodeId || ep.episodeId),
             assetId: ep.assetId || "",
+            streamUrl: ep.streamUrl || "",
             baseUrlHls: d.baseUrlHls || API.getBaseUrlHls(),
             duration: ep.duration || "",
             synopsis: ep.synopsis || d.synopsis || "",
@@ -2871,6 +2884,7 @@
         isLive: false,
         videoNodeId: String(ep.videoNodeId || ep.episodeId),
         assetId: ep.assetId || "",
+        streamUrl: ep.streamUrl || "",
         baseUrlHls: d.baseUrlHls || API.getBaseUrlHls(),
         cmsBaseUrl: d.cmsBaseUrl || API.getActiveCmsBaseUrl?.() || "",
         duration: ep.duration || "",
@@ -2881,8 +2895,8 @@
       else if (state.downloads.limitReached) {
         showToast(`Límite de descargas alcanzado (${formatLimitBytes(state.downloads.limitBytes)}).`);
         openDownloadLimitModal();
-      } else if (window.AndroidMobile?.downloadBatch) {
-        const accepted = window.AndroidMobile.downloadBatch(JSON.stringify(batch));
+      } else if (downloadBridge?.downloadBatch) {
+        const accepted = downloadBridge.downloadBatch(JSON.stringify(batch));
         if (accepted === -1) {
           showToast(`Límite de descargas alcanzado (${formatLimitBytes(state.downloads.limitBytes)}).`);
           openDownloadLimitModal();
@@ -2903,15 +2917,15 @@
     } else if (action === "dl-remove-series") {
       const key = btn.dataset.seriesKey;
       const toRemove = (state.downloads.items || []).filter(
-        (it) => it.episodeId && it.mediaType !== "audio" && String(it.itemId || it.title || "serie") === key
+        (it) => it.episodeId && it.mediaType !== "audio" && downloadSeriesKey(it) === key
       );
-      toRemove.forEach((it) => window.AndroidMobile?.removeDownload?.(it.downloadId));
+      toRemove.forEach((it) => downloadBridge?.removeDownload?.(it.downloadId));
       state.downloadsSeriesKey = null;
       showToast("Serie eliminada de descargas");
     } else if (action === "dl-pause") {
-      window.AndroidMobile?.pauseDownload?.(btn.dataset.dlId);
+      downloadBridge?.pauseDownload?.(btn.dataset.dlId);
     } else if (action === "dl-resume") {
-      const ok = window.AndroidMobile?.resumeDownload?.(btn.dataset.dlId);
+      const ok = downloadBridge?.resumeDownload?.(btn.dataset.dlId);
       if (ok === false) {
         showToast(`Límite de descargas alcanzado (${formatLimitBytes(state.downloads.limitBytes)}).`);
         openDownloadLimitModal();
@@ -2924,11 +2938,11 @@
     } else if (action === "dl-limit-save") {
       const draftGb = clampLimitGb(state.dlLimitDraftGb);
       const bytes = Math.round(draftGb * 1024 * 1024 * 1024);
-      window.AndroidMobile?.setDownloadLimitBytes?.(bytes);
+      downloadBridge?.setDownloadLimitBytes?.(bytes);
       closeDownloadLimitModal();
       showToast(`Límite de descargas: ${formatLimitBytes(bytes)}`);
     } else if (action === "dl-remove") {
-      window.AndroidMobile?.removeDownload?.(btn.dataset.dlId);
+      downloadBridge?.removeDownload?.(btn.dataset.dlId);
       showToast("Descarga eliminada");
     } else if (action === "open-providers") {
       openProvidersModal();
@@ -3006,7 +3020,7 @@
     } else if (action === "ob-cancel") {
       closeOnboarding();
     } else if (action === "dl-clear-all") {
-      window.AndroidMobile?.clearAllDownloads?.();
+      downloadBridge?.clearAllDownloads?.();
       showToast("Todas las descargas eliminadas");
     } else if (action === "share-title" && state.detailData) {
       const d = state.detailData;

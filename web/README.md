@@ -43,7 +43,7 @@ La navegación usa una barra inferior en teléfono y un menú lateral desde 768 
 
 Los comentarios se abren en una hoja desplazable en pantallas angostas o bajas y en un panel lateral cuando hay espacio. Cambiar el tamaño de la ventana con el panel abierto conserva el video y su posición. Con teclado puedes usar Tab y las flechas para mover el foco, Enter para activar un control y Escape para cerrar los comentarios o la ficha. Un mando puede usar las flechas cuando el navegador las entrega como eventos de teclado.
 
-Al terminar un capítulo, el reproductor ofrece el siguiente con una cuenta regresiva que puedes cancelar. La búsqueda por voz, la ventana flotante y el envío a un televisor aparecen cuando el navegador ofrece esas capacidades. Las descargas para ver sin conexión se gestionan en la app nativa.
+Al terminar un capítulo, el reproductor ofrece el siguiente con una cuenta regresiva que puedes cancelar. La búsqueda por voz, la ventana flotante y el envío a un televisor aparecen cuando el navegador ofrece esas capacidades.
 
 ### Matriz verificada
 
@@ -74,7 +74,9 @@ Para comprobar el despliegue, sigue **Abrir app web** desde el portal. Verifica 
 
 Abre la web por HTTPS con el certificado de la red local ya confiable. Usa **Instalar Open RTV Colombia** cuando el navegador lo ofrezca. En iPhone o iPad, abre la página en Safari y usa **Compartir → Añadir a pantalla de inicio**.
 
-Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente y una selección de portadas consultadas. Mi Lista sigue disponible sin conexión. La reproducción, la búsqueda en el catálogo remoto y la comunidad necesitan conexión.
+Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente y una selección de portadas consultadas. En el dominio principal, usa **Descargar** en la ficha y espera a que termine. Luego entra a **Descargas** para reproducir películas, capítulos y audio guardados. Puedes guardar archivos directos o video HLS bajo demanda cuando la fuente permite la descarga desde el navegador. Mi Lista también se puede abrir sin conexión.
+
+Las descargas se guardan en IndexedDB, con un límite configurable de hasta 12 GB. La cuota del navegador puede ser menor. La aplicación pide almacenamiento persistente al iniciar una descarga y muestra el espacio disponible estimado cuando el navegador lo informa. Mantén la PWA abierta hasta completar la descarga. Si la interrumpes, puedes reintentarla desde **Descargas**.
 
 ## SEO y fichas públicas
 

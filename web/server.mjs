@@ -96,7 +96,7 @@ const page = (await builtFile('index.html')).toString()
   .replace(', maximum-scale=1.0, user-scalable=no', '')
   .replace(' · Reproducción nativa', '')
   .replaceAll('src="assets/openrtv-icon.svg"', 'src="' + assetPath(versioned('/assets/openrtv-icon.svg')) + '"')
-  .replace('Sin conexión · Solo descargas disponibles', 'Sin conexión · Puedes abrir Mi Lista')
+  .replace('Sin conexión · Solo descargas disponibles', exportPages ? 'Sin conexión · Puedes abrir Mi Lista' : 'Sin conexión')
   .replace('<link rel="stylesheet" href="styles.css" />', () =>
     '<!-- featured-preload --><style>' + assets.get('/styles.css').raw.toString().replaceAll('</style', '<\\/style') + '</style>')
   .replace('</head>', [
@@ -121,8 +121,8 @@ const shellFiles = [
   '/manifest.webmanifest', '/icons/openrtv-192.png'
 ].map(assetPath);
 const serviceWorker = await prepare((await builtFile('service-worker.js')).toString().replace(
-  '/* __RTVC_SHELL__ */ { version: "dev", files: [] }',
-  JSON.stringify({ version: fingerprint(page + shellFiles.join('|')), files: shellFiles })
+  '"__OPENRTV_SW_CONFIG__"',
+  JSON.stringify(JSON.stringify({ version: fingerprint(page + shellFiles.join('|')), files: shellFiles }))
 ), types.js);
 
 function sendStatic(req, res, asset, cache, robots, status = 200) {
@@ -351,7 +351,7 @@ function renderDocument(entry, snapshot, errorMessage) {
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
       inlineJson({
         ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '',
-        agentGuide: mcp ? '/agentes' : '',
+        agentGuide: mcp ? '/agentes' : '', offlineDownloads: Boolean(publicOrigin),
         pushPublicKey: notifications?.publicKey
       }) + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))

@@ -42,7 +42,7 @@ async function bundle(file, source, format = "iife") {
 const from = (file) => readFile(join(root, file));
 const critical = [
   core + "/api.js", "./community.js", "./device.js", "./player.js",
-  "./catalog.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
+  "./catalog.js", "./offline-client.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
 ];
 const imports = (paths) => paths.map((path) => "import " + JSON.stringify(path) + ";").join("\n");
 
@@ -58,12 +58,13 @@ await Promise.all([
   bundleServer("mcp-server.mjs", "mcp-runtime.mjs"),
   bundleServer("notifications-server.mjs", "notifications-runtime.mjs"),
   bundle("app.js", imports(critical)),
+  bundle("service-worker.js", 'import "./service-worker.js";'),
   bundle("styles.css", [mobile + "/styles.css", "./web.css"].map((file) => '@import "' + file + '";').join("\n")),
   from("node_modules/hls.js/dist/hls.min.js").then((bytes) => emit("hls.light.min.js", bytes)),
   from("node_modules/altcha/dist/altcha.js").then((bytes) => emit("altcha.js", bytes)),
   from("node_modules/hls.js/LICENSE").then((bytes) => emit("licenses/hls.js.txt", bytes, false)),
   from("node_modules/altcha/LICENSE.txt").then((bytes) => emit("licenses/altcha.txt", bytes, false)),
-  ...["manifest.webmanifest", "icons/openrtv-192.png", "icons/openrtv-512.png", "icons/openrtv-maskable.png", "service-worker.js"].map(async (file) =>
+  ...["manifest.webmanifest", "icons/openrtv-192.png", "icons/openrtv-512.png", "icons/openrtv-maskable.png"].map(async (file) =>
     emit(file, await from(file), false)),
   from(mobile + "/index.html").then((bytes) => emit("index.html", bytes, false)),
   from(core + "/assets/openrtv-icon.svg").then((bytes) => emit("assets/openrtv-icon.svg", bytes, false))

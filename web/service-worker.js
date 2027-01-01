@@ -1,4 +1,6 @@
-const { version, files } = /* __RTVC_SHELL__ */ { version: "dev", files: [] };
+import { serveDownload } from "./offline-store.js";
+
+const { version, files } = JSON.parse("__OPENRTV_SW_CONFIG__");
 const basePath = new URL(self.registration.scope).pathname;
 const prefix = basePath === "/" ? "openrtv-shell-" : "openrtv:" + basePath + ":shell:";
 const cacheName = prefix + version;
@@ -75,8 +77,18 @@ self.addEventListener("notificationclick", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin === self.location.origin && url.pathname.startsWith(basePath + "_offline/") &&
+      ["GET", "HEAD"].includes(request.method)) {
+    event.respondWith((async () => {
+      const match = /^([^/]+)\/([a-z0-9.-]+)$/.exec(url.pathname.slice((basePath + "_offline/").length));
+      if (!match) return new Response(null, { status: 404 });
+      try { return await serveDownload(request, decodeURIComponent(match[1]), match[2]); }
+      catch { return new Response(null, { status: 503 }); }
+    })());
+    return;
+  }
+  if (request.method !== "GET") return;
   const featured = url.origin === self.location.origin && /^\/artwork\/[0-9a-f]{20}$/.test(url.pathname);
   if (request.destination === "image" && featured) {
     const artwork = loadArtwork(request);
@@ -89,6 +101,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate" && (url.pathname === basePath ||
       (basePath === "/" && /^\/titulo\/[1-9]\d{0,8}$/.test(url.pathname)))) {
     event.respondWith(fetch(request, { cache: "no-cache" }).catch(async () => (await caches.match(basePath, { cacheName })) || Response.error()));
+  } else if (url.pathname === basePath + "hls.light.min.js") {
+    event.respondWith((async () => {
+      const cache = await caches.open("openrtv-offline-hls");
+      return (await cache.match(request)) || fetch(request).catch(async () =>
+        (await cache.match(request, { ignoreSearch: true })) || Response.error());
+    })());
   } else if (url.pathname === basePath + "config.js") {
     event.respondWith(fetch(request).catch(() => new Response(
       'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true};',
