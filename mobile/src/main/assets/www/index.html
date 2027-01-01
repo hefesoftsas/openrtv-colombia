@@ -188,7 +188,12 @@
     </div>
   </div>
 
-  <!-- Stremio-style Addon Install Confirmation Modal -->
+  <!-- 4-Step First-Run Onboarding Wizard -->
+  <div id="onboarding-overlay" class="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Configuración inicial" hidden>
+    <div id="onboarding-card" class="onboarding-card"></div>
+  </div>
+
+  <!-- Stremio-style Addon Install Confirmation Modal (always above onboarding) -->
   <div id="addon-install-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Instalar complemento" hidden>
     <div class="modal-shell dl-limit-shell">
       <button id="addon-install-close" class="modal-close" aria-label="Cerrar">&times;</button>
@@ -196,11 +201,6 @@
         <div id="addon-install-content"></div>
       </div>
     </div>
-  </div>
-
-  <!-- 4-Step First-Run Onboarding Wizard -->
-  <div id="onboarding-overlay" class="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Configuración inicial" hidden>
-    <div id="onboarding-card" class="onboarding-card"></div>
   </div>
 
   <!-- Blocking Stream Loading Overlay -->

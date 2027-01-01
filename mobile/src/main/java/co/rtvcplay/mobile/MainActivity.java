@@ -597,6 +597,9 @@ public class MainActivity extends Activity {
             if (pendingVoiceQuery != null && pageLoaded) {
                 webView.postDelayed(this::flushPendingVoiceQuery, 120);
             }
+            if (pendingAddonDeepLinkJson != null && pageLoaded) {
+                webView.postDelayed(this::flushPendingAddonDeepLink, 120);
+            }
             dispatchJs("window.RTVC_MOBILE && window.RTVC_MOBILE.onAppResume && window.RTVC_MOBILE.onAppResume();");
         }
     }

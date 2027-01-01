@@ -2124,6 +2124,12 @@ body.kids-mode .kids-banner {
   z-index: 320;
   background: rgba(8, 10, 14, 0.94);
 }
+#tv-providers-modal {
+  z-index: 340;
+}
+#tv-addon-modal {
+  z-index: 360;
+}
 
 .tv-ob-card,
 .tv-prov-card {
