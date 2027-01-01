@@ -94,6 +94,7 @@ if (exportPages) {
 const page = (await builtFile('index.html')).toString()
   .replace(', maximum-scale=1.0, user-scalable=no', '')
   .replace(' · Reproducción nativa', '')
+  .replaceAll('src="assets/openrtv-icon.svg"', 'src="' + assetPath('/icons/openrtv-192.png') + '"')
   .replace('Sin conexión · Solo descargas disponibles', 'Sin conexión · Puedes abrir Mi Lista')
   .replace('<link rel="stylesheet" href="styles.css" />', () =>
     '<!-- featured-preload --><style>' + assets.get('/styles.css').raw.toString().replaceAll('</style', '<\\/style') + '</style>')

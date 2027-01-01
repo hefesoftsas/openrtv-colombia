@@ -32,6 +32,7 @@ self.addEventListener("install", (event) => {
       const { write } = await loadArtwork(new Request(new URL(path, self.location.origin)));
       await write;
     }));
+    await self.skipWaiting();
   })());
 });
 
@@ -58,7 +59,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate" && (url.pathname === basePath ||
       (basePath === "/" && /^\/titulo\/[1-9]\d{0,8}$/.test(url.pathname)))) {
-    event.respondWith(fetch(request).catch(async () => (await caches.match(basePath, { cacheName })) || Response.error()));
+    event.respondWith(fetch(request, { cache: "no-cache" }).catch(async () => (await caches.match(basePath, { cacheName })) || Response.error()));
   } else if (url.pathname === basePath + "config.js") {
     event.respondWith(fetch(request).catch(() => new Response(
       'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true};',

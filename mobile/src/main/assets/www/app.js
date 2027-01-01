@@ -24,7 +24,11 @@
         HlsLib = window.Hls || null;
         resolve(HlsLib);
       };
-      s.onerror = () => resolve(null);
+      s.onerror = () => {
+        hlsLoadPromise = null;
+        s.remove();
+        resolve(null);
+      };
       document.head.appendChild(s);
     });
     return hlsLoadPromise;
@@ -364,7 +368,8 @@
     startupTimer: null,
     activeHasAudio: false,
     lastCard: null,
-    stop() {
+    onState: null,
+    stop(result = "idle") {
       this.token++;
       if (heroPreviewTimer) {
         clearTimeout(heroPreviewTimer);
@@ -398,6 +403,9 @@
         this.videoEl = null;
       }
       this.activeHasAudio = false;
+      const notify = this.onState;
+      this.onState = null;
+      notify?.(result);
     },
     pause() {
       if (this.videoEl) {
@@ -405,7 +413,7 @@
       }
     },
     resume() {
-      if (this.videoEl && !document.hidden && heroVisible) {
+      if (this.videoEl?.currentSrc && !document.hidden && heroVisible) {
         try {
           this.videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
           this.videoEl.play().catch(() => {});
@@ -426,17 +434,30 @@
         });
       });
     },
-    async play(videoEl, card, delayMs = 900) {
+    async play(videoEl, card, delayMs = 900, options = {}) {
       this.stop();
       if (!videoEl || !card || card.mediaType === "audio" || card.isLive) return;
       this.lastCard = card;
+      this.onState = options.onState;
+      if (this.onState) this.videoEl = videoEl;
+      this.onState?.("loading");
       const myToken = this.token;
-      heroPreviewTimer = setTimeout(async () => {
-        if (myToken !== this.token || !videoEl.isConnected || document.hidden) return;
-        const src = await API.getPreviewSource(card, { preferAudio: !state.previewMuted }).catch(() => null);
-        if (myToken !== this.token || !src || !src.url || !videoEl.isConnected) return;
+      const canStart = () => videoEl.isConnected && !document.hidden && (!options.canStart || options.canStart());
+      const start = async () => {
+        if (myToken !== this.token) return;
+        if (!canStart()) return this.stop();
+        const src = options.directUrl ? {
+          type: /\.m3u8(?:$|[?#])/i.test(options.directUrl) ? "hls" : "mp4",
+          url: options.directUrl
+        } : await API.getPreviewSource(card, {
+          preferAudio: web ? false : !state.previewMuted,
+          promotionalOnly: Boolean(web)
+        }).catch(() => null);
+        if (myToken !== this.token) return;
+        if (!canStart()) return this.stop();
+        if (!src?.url) return this.stop("unavailable");
         this.videoEl = videoEl;
-        this.activeHasAudio = Boolean(src.hasAudio);
+        this.activeHasAudio = !web && Boolean(src.hasAudio);
         videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
         videoEl.playsInline = true;
         videoEl.preload = "auto";
@@ -457,6 +478,7 @@
           }
           if (!videoEl.classList.contains("playing")) {
             videoEl.classList.add("playing");
+            this.onState?.("playing");
             if (!previewMaxTimer) {
               previewMaxTimer = setTimeout(() => {
                 if (myToken === this.token) this.stop();
@@ -491,13 +513,13 @@
             this.activeHasAudio = false;
             playDirect(src.fallbackMp4Url, false);
           } else {
-            this.stop();
+            this.stop("unavailable");
           }
         };
 
         const watchStartup = () => {
           if (this.startupTimer) clearTimeout(this.startupTimer);
-          if ((!attemptedNative && nativeHls) || (!attemptedMp4 && src.fallbackMp4Url)) {
+          if (this.onState || (!attemptedNative && nativeHls) || (!attemptedMp4 && src.fallbackMp4Url)) {
             this.startupTimer = setTimeout(useAlternative, 9500);
           }
         };
@@ -534,6 +556,9 @@
           if (src.type === "mp4") {
             attemptedMp4 = true;
             playDirect(src.url, false);
+          } else if (web && nativeHls) {
+            attemptedNative = true;
+            playDirect(src.url, true);
           } else if (src.type === "hls") {
             const Hls = await loadHlsLib();
             if (myToken !== this.token || !videoEl.isConnected) return;
@@ -580,7 +605,9 @@
         } catch (_) {
           useAlternative();
         }
-      }, delayMs);
+      };
+      if (delayMs > 0) heroPreviewTimer = setTimeout(start, delayMs);
+      else void start();
     }
   };
 
@@ -965,9 +992,37 @@
   }
 
   // ====== HOME ======
+  const webPreviewsPlayed = new Set();
+  const reducePreviewMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function playHeroPreview(hero, card, automatic = false) {
+    const video = hero.querySelector(".hero-video");
+    const button = hero.querySelector('[data-action="hero-preview"]');
+    if (!video || !button || !state.isOnline || state.detailOpen || document.hidden) return;
+    const key = cardKey(card);
+    if (automatic && (!heroVisible || reducePreviewMotion.matches || navigator.connection?.saveData ||
+        !card.previewVideoUrl || webPreviewsPlayed.has(key))) return;
+    webPreviewsPlayed.add(key);
+    const label = button.querySelector("span");
+    const feedback = hero.querySelector(".web-preview-status");
+    previewEngine.play(video, card, automatic ? 650 : 0, {
+      directUrl: API.safeMediaUrl(card.previewVideoUrl),
+      canStart: () => !state.detailOpen && (!automatic || heroVisible),
+      onState: (status) => {
+        if (!video.isConnected) return;
+        hero.classList.toggle("web-preview-playing", status === "playing");
+        if (status === "loading") label.textContent = "Cancelar avance";
+        else if (status === "playing") label.textContent = "Detener avance";
+        else label.textContent = "Ver avance";
+        feedback.textContent = status === "unavailable" && !automatic ? "El avance no está disponible." : "";
+      }
+    });
+  }
+
   function renderHero(opts = {}) {
     const heroEl = appContent.querySelector("#hero-billboard");
     if (!heroEl || !state.heroItems.length) return;
+    if (web) previewEngine.stop();
     const animate = Boolean(opts.animate);
     const dir = opts.dir === -1 ? -1 : 1;
     const prevBackdrop = animate ? lastHeroBackdrop : "";
@@ -1002,7 +1057,7 @@
           ${mobileImage ? `<source media="(max-width: 767px)" srcset="${esc(mobileImage)}" />` : ""}
           <img class="hero-img hero-kenburns" src="${esc(imgSrc)}" alt="" fetchpriority="high" decoding="async"${publicArtwork(imgSrc) && (!mobileImage || publicArtwork(mobileImage)) ? ' crossorigin="anonymous"' : ""} />
         </picture>` : ""}
-        <video class="hero-video" id="hero-video" playsinline preload="none"></video>
+        <video class="hero-video" id="hero-video" ${web ? "muted aria-hidden=\"true\"" : ""} playsinline preload="none"></video>
       </div>
       <div class="hero-scrim"></div>
       <div class="hero-content${animate ? ` hero-content-enter-${dirCls}` : ""}">
@@ -1020,6 +1075,9 @@
           <button class="btn btn-secondary" data-action="open-card" data-card-key="${esc(k)}">
             ${ICONS.info} Detalles
           </button>
+          ${web && item.mediaType !== "audio" && !item.isLive
+            ? `<button type="button" class="btn btn-secondary web-hero-preview" data-action="hero-preview" data-card-key="${esc(k)}">${ICONS.play} <span>Ver avance</span></button>`
+            : ""}
           <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="${inList ? "En Mi Lista" : "Agregar a Mi Lista"}">
             ${inList ? ICONS.check : ICONS.plus}
           </button>
@@ -1027,10 +1085,8 @@
             ${state.previewMuted ? ICONS.mute : ICONS.sound}
           </button>`}
         </div>
+        ${web ? '<p class="web-preview-status" role="status"></p>' : ""}
       </div>
-      ${web && item.mediaType !== "audio" && !item.isLive
-        ? `<button type="button" class="web-hero-preview" data-action="hero-preview" data-card-key="${esc(k)}">${ICONS.play} Avance</button>`
-        : ""}
       <div class="hero-dots">
         ${state.heroItems.map((_, i) => `<button class="hero-dot${i === state.heroIndex ? " active" : ""}" data-action="hero-dot" data-idx="${i}" aria-label="Destacado ${i + 1}">${i === state.heroIndex ? '<span class="hero-dot-fill"></span>' : ""}</button>`).join("")}
       </div>`;
@@ -1048,6 +1104,8 @@
     const videoEl = heroEl.querySelector("#hero-video");
     if (!web && videoEl && !state.detailOpen && heroVisible) {
       previewEngine.play(videoEl, item, 900);
+    } else if (web && heroObserver && heroVisible) {
+      playHeroPreview(heroEl, item, true);
     }
     clearInterval(heroRotateTimer);
     if (!web && state.heroItems.length > 1) {
@@ -1075,10 +1133,14 @@
         if (!heroVisible) {
           previewEngine.pause();
         } else if (!state.detailOpen && !document.hidden) {
-          previewEngine.resume();
+          if (web && !previewEngine.videoEl) {
+            playHeroPreview(heroEl, state.heroItems[state.heroIndex % state.heroItems.length], true);
+          } else previewEngine.resume();
         }
       }, { threshold: [0, 0.35, 0.8] });
       heroObserver.observe(heroEl);
+    } else if (web) {
+      playHeroPreview(heroEl, state.heroItems[state.heroIndex % state.heroItems.length], true);
     }
     let startX = 0;
     let startY = 0;
@@ -2688,11 +2750,9 @@
       if (card) openDetail(card).then(() => playFromDetail(state.detailData || card));
     } else if (action === "hero-preview") {
       const card = state.cardRegistry.get(btn.dataset.cardKey);
-      const video = document.getElementById("hero-video");
-      if (card && video) {
-        if (previewEngine.videoEl === video) previewEngine.stop();
-        else previewEngine.play(video, card, 0);
-      }
+      const hero = btn.closest(".hero");
+      if (previewEngine.videoEl === hero?.querySelector(".hero-video")) previewEngine.stop();
+      else if (card && hero) playHeroPreview(hero, card);
     } else if (action === "hero-dot") {
       const nextIdx = Number(btn.dataset.idx) || 0;
       if (nextIdx !== state.heroIndex) {

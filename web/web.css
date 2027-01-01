@@ -372,21 +372,21 @@ button { user-select: none; }
 }
 
 .web-hero-preview {
-  position: absolute;
-  left: var(--catalog-gutter);
-  bottom: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  min-height: 34px;
-  color: #c8d6e6;
-  border-radius: 7px;
-  font-size: .82rem;
-  font-weight: 650;
+  color: #d5effc;
+  border-color: #6d91a8;
+  background: #182e40e8;
 }
-.web-hero-preview svg { width: 15px; height: 15px; }
-.web-hero-preview:hover { color: white; background: #192b3e; }
+.web-hero-preview:hover { background: #254258; }
+.web-preview-status:empty { display: none; }
+.hero-content .web-preview-status { color: #e3edf6; margin: 0; font-size: .875rem; }
+.web-preview-playing .hero-scrim {
+  background: linear-gradient(0deg, var(--bg-main), #09121de6 21%, #09121d42 62%, transparent);
+}
+.web-preview-playing .hero-img { animation-play-state: paused; }
+.brand-logo-img[src$="/icons/openrtv-192.png"] { background: transparent; padding: 0; }
+@media (max-width: 480px) {
+  .hero-actions { flex-wrap: wrap; }
+}
 img[data-catalog-art] { visibility: hidden; }
 a.media-card, .hero-actions a { text-decoration: none; }
 .web-catalog-links { padding-left: 1.25rem; }

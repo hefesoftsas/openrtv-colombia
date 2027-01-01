@@ -2478,6 +2478,7 @@
     if (!card || card.mediaType === "audio") return null;
     const preferAudio = !(opts && opts.preferAudio === false);
     const preferTrailer = Boolean(opts && opts.preferTrailer);
+    const promotionalOnly = Boolean(opts?.promotionalOnly);
     if (!preferTrailer && !preferAudio && card.previewVideoUrl) {
       return {
         type: "mp4",
@@ -2505,7 +2506,7 @@
       const rating = detail.rating || "";
       const duration = detail.duration || "";
 
-      if (detail.streamUrl) {
+      if (detail.streamUrl && !promotionalOnly) {
         return {
           type: /\.m3u8(\?|$)/i.test(detail.streamUrl) ? "hls" : "mp4",
           url: safeMediaUrl(detail.streamUrl),
@@ -2533,7 +2534,7 @@
           duration
         };
       }
-      if (detail.videoAssetId && hlsBase) {
+      if (!promotionalOnly && detail.videoAssetId && hlsBase) {
         return {
           type: "hls",
           url: safeMediaUrl(hlsBase.replace("[node:field_asset_id]", detail.videoAssetId)),
@@ -2548,7 +2549,7 @@
         };
       }
       if (
-        detail.seasons &&
+        !promotionalOnly && detail.seasons &&
         detail.seasons.length &&
         detail.seasons[0].episodes &&
         detail.seasons[0].episodes.length
