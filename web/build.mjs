@@ -42,7 +42,7 @@ async function bundle(file, source, format = "iife") {
 const from = (file) => readFile(join(root, file));
 const critical = [
   core + "/api.js", "./community.js", "./device.js", "./player.js",
-  "./catalog.js", "./offline-client.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
+  "./catalog.js", "./offline-client.js", "./assistant-launch.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
 ];
 const imports = (paths) => paths.map((path) => "import " + JSON.stringify(path) + ";").join("\n");
 

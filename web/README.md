@@ -39,7 +39,7 @@ Los comentarios y reacciones usan Supabase y la reproducción usa las fuentes co
 
 ## Controles por pantalla
 
-La navegación usa una barra inferior en teléfono y un menú lateral desde 768 px. En el reproductor puedes volver o avanzar 10 segundos, pausar, cambiar de capítulo y entrar a pantalla completa. En teléfono también puedes saltar con un doble toque en los bordes del video. **Más controles** reúne las acciones secundarias. Los subtítulos aparecen cuando el video ofrece una pista.
+La navegación usa una barra inferior en teléfono y un menú lateral desde 768 px. Toca la imagen del video para pausarlo o reanudarlo. En los controles puedes volver o avanzar 10 segundos, cambiar de capítulo y entrar a pantalla completa. **Más controles** reúne las acciones secundarias. Los subtítulos aparecen cuando el video ofrece una pista.
 
 Los comentarios se abren en una hoja desplazable en pantallas angostas o bajas y en un panel lateral cuando hay espacio. Cambiar el tamaño de la ventana con el panel abierto conserva el video y su posición. Con teclado puedes usar Tab y las flechas para mover el foco, Enter para activar un control y Escape para cerrar los comentarios o la ficha. Un mando puede usar las flechas cuando el navegador las entrega como eventos de teclado.
 
@@ -88,11 +88,13 @@ En Search Console, verifica la propiedad de prefijo de URL y envía su `/sitemap
 
 El despliegue público con catálogo CMS publica `/mcp` mediante Streamable HTTP. El SDK se compila con Bun dentro de `build/mcp-runtime.mjs` y Node lo carga al iniciar el servicio. Los clientes pueden llamar a `search` con una consulta y a `fetch` con el identificador de un título. Los resultados citan la ficha pública y el acceso es anónimo y de solo lectura.
 
-El sitio publica la [guía de conexión](https://openrtv.cloud.hefesoft.com/agentes), `/llms.txt`, `/.well-known/ai-catalog.json` y `/mcp/server-card`. La guía está enlazada desde la app, el portal de descargas y el sitemap.
+El sitio publica la [guía de conexión](https://openrtv.cloud.hefesoft.com/agentes), `/llms.txt`, `/.well-known/ai-catalog.json` y `/mcp/server-card`. La guía se puede encontrar desde el portal de descargas y el sitemap.
+
+En **Conectar con…**, Claude y ChatGPT reciben por enlace una consulta preparada sobre el catálogo público. La opción Gemini copia la misma consulta antes de abrir el chat para que la pegues. Estos accesos usan la web pública del catálogo y no requieren instalar un conector.
 
 ## Avisos de nuevo contenido
 
-La PWA del dominio principal ofrece **Notificaciones → Activar avisos**. La suscripción es por navegador y se puede desactivar desde el mismo panel. En iPhone y iPad, se abre la PWA desde la pantalla de inicio para activar los avisos.
+La campana de la PWA abre el interruptor de avisos de nuevos títulos y episodios. La suscripción es por navegador y se puede desactivar desde el mismo panel. En iPhone y iPad, se abre la PWA desde la pantalla de inicio para activar los avisos.
 
 El servidor revisa cada 15 minutos el catálogo CMS. Detecta nuevos títulos en **Lo más reciente** y aumentos en el número de episodios anunciados por la fuente. La primera lectura establece la referencia inicial y las novedades de cada revisión se agrupan en un aviso.
 

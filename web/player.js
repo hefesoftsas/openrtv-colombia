@@ -193,7 +193,6 @@
   let trailerReturn;
   let seasons = [];
   let scrubbing = false;
-  let lastTap;
   let sound = { muted: false, volume: 1 };
 
   const current = () => content.playlist?.[index] || content;
@@ -278,7 +277,6 @@
     clearTimeout(hideControlsTimer);
     scrubbing = false;
     scrubTime.hidden = true;
-    lastTap = null;
     controls.hidden = pausePanel.hidden = heading.hidden = timeGroup.hidden = true;
     stage.classList.remove("controls-quiet");
     hls?.destroy();
@@ -583,6 +581,7 @@
     if (target.tagName === "VIDEO") {
       target.tabIndex = 0;
       target.setAttribute("aria-label", "Video: " + content.title);
+      target.addEventListener("click", togglePlayback);
       fullscreen.hidden = !((document.fullscreenEnabled && stage.requestFullscreen) || target.webkitEnterFullscreen);
     }
     const updatePlay = () => {
@@ -786,11 +785,12 @@
       if (options.contains(event.target)) optionsTrigger.focus();
     }
   });
-  togglePlay.onclick = () => {
-    if (!media) return;
+  function togglePlayback() {
+    if (!media || togglePlay.disabled) return;
     if (media.paused) media.play().catch(() => showDeviceStatus("No se pudo reanudar la reproducción."));
     else media.pause();
-  };
+  }
+  togglePlay.onclick = togglePlayback;
   mute.onclick = () => { if (media) media.muted = !media.muted; };
   volume.oninput = () => {
     if (!media) return;
@@ -818,25 +818,13 @@
   stage.addEventListener("focusout", showControls);
   stage.addEventListener("keydown", (event) => {
     if (event.target !== media || event.altKey || event.ctrlKey || event.metaKey) return;
-    if ([" ", "k", "MediaPlayPause"].includes(event.key)) {
+    if ([" ", "Enter", "k", "MediaPlayPause"].includes(event.key)) {
       event.preventDefault();
-      if (!event.repeat) togglePlay.click();
+      if (!event.repeat) togglePlayback();
     } else if (["ArrowLeft", "ArrowRight"].includes(event.key) && canSeek()) {
       event.preventDefault();
       seekBy(event.key === "ArrowLeft" ? -10 : 10);
     }
-  });
-  stage.addEventListener("pointerup", (event) => {
-    if (event.target !== media || media.tagName !== "VIDEO") return;
-    showControls();
-    const frame = media.getBoundingClientRect();
-    const position = (event.clientX - frame.left) / frame.width;
-    const side = position < 0.35 ? -1 : position > 0.65 ? 1 : 0;
-    const now = performance.now();
-    if (side && lastTap?.side === side && now - lastTap.time < 350) {
-      seekBy(side * 10);
-      lastTap = null;
-    } else lastTap = { side, time: now };
   });
   fullscreen.onclick = async () => {
     if (!media) return;

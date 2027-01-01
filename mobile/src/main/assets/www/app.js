@@ -1327,9 +1327,10 @@
       <section id="hero-billboard" class="hero"></section>
       ${continueHTML}
       ${shelves.join("")}
-      ${web?.publicCatalog ? `<p class="web-site-links web-site-footer"><a href="${esc(web.publicCatalog)}">Ver el catálogo de títulos</a>${
-        web.agentGuide ? ` · <a href="${esc(web.agentGuide)}">Conectar un agente de IA</a>` : ""
-      }</p>` : ""}`;
+      ${web?.publicCatalog ? `<footer class="web-site-footer">
+        <a class="web-footer-action" href="${esc(web.publicCatalog)}">Catálogo completo</a>
+        ${!state.kidsMode ? window.RTVC_ASSISTANT?.render(esc) || "" : ""}
+      </footer>` : ""}`;
     renderHero();
     bindHeroSwipe();
     notifyNativeReady();

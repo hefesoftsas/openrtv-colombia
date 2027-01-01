@@ -278,8 +278,7 @@ function getDirectoryPage(snapshot) {
   const content = '<nav aria-label="Navegación">' +
     '<a href="/">Inicio</a> · <a href="' + downloadPortal + '">Descargas</a></nav>' +
     '<h1>Catálogo de Open RTV Colombia</h1><p>' + directoryDescription + '</p>' +
-    '<ul class="web-catalog-links">' + titleLinks(ordered).join('') + '</ul>' +
-    (mcp ? '<p class="web-site-links"><a href="/agentes">Conectar un agente de IA</a></p>' : '');
+    '<ul class="web-catalog-links">' + titleLinks(ordered).join('') + '</ul>';
   const document = renderPublicPage(title, tags, content);
   directoryPages.set(snapshot, document);
   return document;
@@ -351,7 +350,8 @@ function renderDocument(entry, snapshot, errorMessage) {
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
       inlineJson({
         ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '',
-        agentGuide: mcp ? '/agentes' : '', offlineDownloads: Boolean(publicOrigin),
+        assistantCatalog: mcp ? new URL('/catalogo', publicOrigin).href : '',
+        offlineDownloads: Boolean(publicOrigin),
         pushPublicKey: notifications?.publicKey
       }) + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
