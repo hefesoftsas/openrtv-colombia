@@ -1,95 +1,208 @@
 # Open RTV Colombia
 
-Reproductor para Android TV, teléfonos y tablets Android, con versiones web, PWA y de escritorio. Las apps Android comparten Media3 ExoPlayer y admiten complementos mediante el [configurador web](addon-portal/README.md). Las versiones web y de escritorio usan el catálogo de RTVCPlay y pueden habilitar funciones comunitarias con Supabase.
+Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **Android TV**, **teléfonos y tablets Android**, más clientes **Web / PWA**, **Escritorio (macOS, Windows y Linux)**, un **portal configurador de complementos estilo Stremio** y migraciones de **Supabase** para funciones comunitarias (rankings Top 10, reacciones, comentarios en hilos y verificación anti-spam ALTCHA).
 
-## Estructura del monorepo
-- **`:core` (`co.rtvcplay.core`)** — Librería compartida:
-  - `api.js`, `hls.light.min.js`, iconos y recursos vectoriales, y `network_security_config.xml` para conexiones HTTPS.
-  - `PlayerActivity` (Media3 ExoPlayer con modo TV D-pad y modo táctil móvil/tablet: gestos de doble toque ±10 s, *scrubbing* con miniatura en vivo, subtítulos, explorador de capítulos/temporadas, reparto/ficha de artista, rotación y Picture-in-Picture).
-  - Tarjeta proactiva de **Siguiente episodio** con vista previa 16:9, cuenta regresiva y barra animada `NextEpProgressBar`.
-  - `EpisodeBrowser`, `SubtitleMenu`, `PlaybackRanking`, `DeviceMarker`, `ProxyHandler` y `VoiceSearchController`.
-- **`:tv`** — App nativa para Android TV / Google TV con navegación D-pad.
-- **`:mobile`** — App nativa para **teléfonos y tablets Android**:
-  - Teléfonos (`< 768px`): barra superior flotante, barra inferior de navegación (`Inicio`, `Explorar`, `En Vivo`, `Pódcast`, `Mi Lista`), *pull-to-refresh* y *sheet* de detalle a ancho completo.
-  - Tablets (`>= 768px` / `>= 1024px`): barra lateral adaptativa (`84px` en vertical con iconos / `214px` en horizontal con etiquetas), grillas de 4–6 columnas y modales centrados (`max-width: 960px`).
-  - Paridad completa de funciones: avances en video, `Seguir viendo`, `Top 10` (con Supabase), `Me gusta` / `No me gusta`, IMDb + Rotten Tomatoes, pestañas por fuente, lector extendido de Wikipedia, `Reparto y dirección` → `Ficha de artista`, búsqueda instantánea y por voz, `En Vivo` (TV y radio), `Pódcast`, `Mi Lista`, `Modo Niños` y compartir.
+## Arquitectura del monorepo
 
-## Cómo configurar Open RTV Colombia
+| Módulo / Carpeta | Descripción | Salida principal |
+| --- | --- | --- |
+| `:core` (`core/`) | Librería Android compartida (`co.rtvcplay.core`): Media3 ExoPlayer, Picture-in-Picture, subtítulos, gestos, `OfflineDownloadManager` (límite 0.5–12 GB), `ProviderStore`, `LaunchSplashView`, `VoiceSearchController`, `ProxyHandler`, `PlaybackRanking` y `api.js` | AAR interno consumido por `:mobile` y `:tv` |
+| `:mobile` (`mobile/`) | App Android para **teléfonos y tablets** (`com.openrtv.colombia.mobile`): asistente de 4 pasos, complementos `openrtv://install`, descargas privadas, navegación flotante estilo Netflix y diseño adaptativo para tablet | APK / AAB en `dist/` |
+| `:tv` (`tv/`) | App Android para **Android TV / Google TV** (`com.openrtv.colombia.tv`) con navegación D-pad y reproductor profesional | APK / AAB en `dist/` |
+| `web/` | Cliente **Web / PWA** compilado con Bun y servido por Node.js (HTTP/2 con TLS, Brotli/gzip, SEO y reto ALTCHA) | `web/build/` + servidor `node server.mjs` |
+| `desktop/` | App de **Escritorio** con Tauri 2 + sidecar de Bun para **macOS, Windows y Linux** | `.dmg`, `.app`, `.exe` (NSIS), `.deb`, `.AppImage` |
+| `addon-portal/` | **Configurador web externo** estilo Stremio/Torrentio con enlace `openrtv://install?config=...` (vive fuera del APK) | Sitio estático (GitHub Pages / Cloudflare Pages) |
+| `supabase/` | **6 migraciones SQL** (esquema privado `rtvc_private`, RLS, RPCs `SECURITY DEFINER`, `pg_cron` y ALTCHA) — ver [`supabase/README.md`](supabase/README.md) | Backend opcional de comunidad |
 
-### Asistente inicial (4 pasos)
-Al abrir la app por primera vez (sin proveedor configurado), el asistente te guía en 4 pasos:
-1. **Bienvenida** → `Siguiente`
-2. **Complementos estilo Stremio** → `Siguiente`
-3. **Términos y condiciones** (casilla obligatoria de aceptación) → `Aceptar y continuar`
-4. **Configurar complementos** — elige una de las 3 opciones:
-   - **Opción 1 — 1 botón desde la web (recomendado):** toca **«Abrir configurador web ↗»**, revisa la fuente (por defecto trae el catálogo bajo demanda, pódcast, infantil y los 5 canales en vivo listos) y toca **«⚡ Configurar todo en Open RTV Colombia»**. El enlace `openrtv://install?config=...` (o `intent://...` en Android Chrome) regresa automáticamente a la app y muestra la confirmación **«⚡ Instalar y activar»**.
-   - **Opción 2 — URL manual:** despliega *«O pega una URL de manifiesto / proveedor»* e ingresa una URL HTTPS de un `manifest.json`, un servidor CMS compatible, un catálogo JSON o una lista M3U/IPTV.
-   - **Opción 3 — Prueba inmediata:** toca **«Usar catálogo libre (Creative Commons)»** para probar el reproductor con obras abiertas de Blender Foundation.
+## Requisitos previos
 
-### Gestionar proveedores y límite de descargas
-- **Proveedores / Fuentes:** toca el icono de engranaje en la barra superior (móvil) o **Fuentes** en la barra lateral (tablet) para agregar, cambiar o eliminar fuentes en cualquier momento.
-- **Descargas privadas:** se guardan únicamente dentro del almacenamiento privado de la app (no se exportan como archivos externos). Desde la pestaña **Descargas** puedes definir el límite máximo entre **`0.5 GB` y `12 GB`** (por defecto **`5 GB`**).
+| Plataforma / Cliente | Herramientas requeridas |
+| --- | --- |
+| Android (`:mobile` y `:tv`) | **JDK 17**, **Android SDK 35** (`platform-tools`, `platforms;android-35`, `build-tools;35.0.0`) |
+| Web / PWA (`web/`) | **Bun ≥ 1.5**, **Node.js ≥ 22** |
+| Escritorio (`desktop/`) | **Bun ≥ 1.5**, **Rust estable**, [dependencias de Tauri v2](https://v2.tauri.app/start/prerequisites/) |
+| Supabase (`supabase/`) | Proyecto en Supabase Cloud o **Supabase CLI** (opcional Docker para entorno local) |
+| Addon Portal (`addon-portal/`) | Cuenta en GitHub Pages o Cloudflare Pages (solo archivos estáticos) |
 
-### Publicar tu propio portal configurador (`addon-portal/`)
-El portal web vive fuera del APK para que la app no incluya catálogos de terceros preinstalados. Para hospedarlo gratis en **GitHub Pages** o **Cloudflare Pages**:
-1. Publica el contenido de [`addon-portal/`](addon-portal/README.md) (`index.html` y `manifests/`).
-2. Compila el APK apuntando a tu portal:
+---
+
+## Despliegue de cada cliente
+
+### 1. Android Móvil y Tablet (`:mobile`)
+
+#### Firma release (`keystore.properties`)
+1. Copia la plantilla [`keystore.properties.example`](keystore.properties.example) como `keystore.properties` en la raíz del repo (ignorado por Git).
+2. Genera tu keystore si aún no tienes uno:
    ```bash
-   OPENRTV_ADDON_PORTAL_URL="https://TU-USUARIO.github.io/TU-PORTAL/" ./build-apk.sh mobile
+   keytool -genkeypair -v -keystore openrtv-release.keystore \
+     -alias openrtv -keyalg RSA -keysize 2048 -validity 10000
    ```
+3. Completa `storeFile`, `storePassword`, `keyAlias` y `keyPassword` en `keystore.properties` (o pasa las variables `RTVC_KEYSTORE_*` por entorno).
 
-### Firma release local (`keystore.properties`)
-Para firmar los APKs en local, crea `keystore.properties` en la raíz con `storeFile`, `storePassword`, `keyAlias` y `keyPassword` (o pasa las variables `RTVC_KEYSTORE_*`). Tanto `keystore.properties` como `*.keystore` están excluidos de Git.
-
-## Versión web
-
-Desde `web/`, ejecuta `bun install --frozen-lockfile`, `bun run build` y `bun run start`. Consulta la [configuración de RTVCPlay Web](web/README.md) para habilitar la comunidad de Supabase.
-
-## Versión de escritorio
-
-La [guía de RTVCPlay Desktop](desktop/README.md) explica cómo generar los instaladores para macOS, Windows y Linux.
-
-## Compilar APKs de producción (R8 + firma release)
+#### Compilar APK o App Bundle (Google Play)
 ```bash
-./build-apk.sh          # Compila :tv y :mobile (por defecto)
-./build-apk.sh tv       # Solo Android TV
-./build-apk.sh mobile   # Solo teléfonos y tablets
+# APK release firmado con R8 (se guarda en dist/rtvcplay-mobile-release.apk)
+./build-apk.sh mobile
+
+# App Bundle (.aab) para Google Play (se guarda en dist/openrtv-mobile-release.aab)
+./build-apk.sh aab-mobile
 ```
-Los APKs firmados se generan localmente en `dist/` (excluidos de Git):
-- `dist/rtvcplay-tv-release.apk` (copia en `dist/rtvcplay-tv.apk`)
-- `dist/rtvcplay-mobile-release.apk` (copia en `dist/rtvcplay-mobile.apk`)
-
-Para habilitar **rankings y reacciones** con Supabase:
+Para apuntar a tu propio portal de complementos y activar Supabase:
 ```bash
-RTVC_SUPABASE_URL=https://mi-proyecto.supabase.co \
-RTVC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ejemplo ./build-apk.sh all
+OPENRTV_ADDON_PORTAL_URL="https://TU-USUARIO.github.io/TU-PORTAL/" \
+RTVC_SUPABASE_URL="https://TU_PROJECT_REF.supabase.co" \
+RTVC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
+./build-apk.sh mobile
 ```
 
-## Integración continua
-
-GitHub Actions comprueba la compilación web, las rutas PWA y los APK de depuración de móvil y TV en cada pull request y push a `main`. El flujo **Compilar RTVCPlay Desktop** empaqueta las versiones de macOS, Windows y Linux cuando cambia su código en `main` y también se puede ejecutar manualmente. Los instaladores se descargan como artefactos de la ejecución.
-
-## Emuladores de Android
-
-Configura `ANDROID_SDK_ROOT` y `ANDROID_AVD_HOME` si el SDK o los emuladores están en una ubicación distinta de la predeterminada.
-
+#### Instalar por ADB (conservando datos)
 ```bash
-./scripts/emulator.sh phone   # Inicia RTVCPlay_Phone (Pixel 8, API 35 arm64)
-./scripts/emulator.sh tablet  # Inicia RTVCPlay_Tablet (Pixel Tablet, API 35 arm64)
-./scripts/emulator.sh stop    # Detiene emuladores activos
-```
-
-## Instalar por ADB
-```bash
-# Android TV
-adb connect IP_DEL_TV:5555
-adb -s IP_DEL_TV:5555 install -r dist/rtvcplay-tv-release.apk
-
-# Teléfono o tablet (con Depuración inalámbrica emparejada)
 adb pair IP:PUERTO_EMPAREJAMIENTO CODIGO
 adb connect IP:PUERTO_CONEXION
 adb -s IP:PUERTO_CONEXION install -r dist/rtvcplay-mobile-release.apk
 ```
+
+#### Emuladores Android
+```bash
+./scripts/emulator.sh phone   # RTVCPlay_Phone (Pixel 8, API 35)
+./scripts/emulator.sh tablet  # RTVCPlay_Tablet (Pixel Tablet, API 35)
+./scripts/emulator.sh stop    # Detener emuladores activos
+```
+
+---
+
+### 2. Android TV / Google TV (`:tv`)
+
+Usa el mismo `keystore.properties` (o `RTVC_KEYSTORE_*`) de la raíz:
+```bash
+# APK release para TV (dist/rtvcplay-tv-release.apk)
+./build-apk.sh tv
+
+# App Bundle (.aab) para Google Play TV (dist/openrtv-tv-release.aab)
+./build-apk.sh aab-tv
+
+# Compilar móvil + TV en una sola corrida
+./build-apk.sh all     # APKs
+./build-apk.sh aab     # AABs
+```
+Instalar en Android TV por red local:
+```bash
+adb connect IP_DEL_TV:5555
+adb -s IP_DEL_TV:5555 install -r dist/rtvcplay-tv-release.apk
+```
+
+---
+
+### 3. Web y PWA (`web/`)
+
+```bash
+cd web
+cp .env.example .env   # Opcional: agrega RTVC_SUPABASE_URL y RTVC_SUPABASE_PUBLISHABLE_KEY
+bun install --frozen-lockfile
+bun run build
+bun run start
+```
+Abre `http://127.0.0.1:4173`.
+
+**Producción (HTTPS + SEO):**
+- Define `RTVC_WEB_HOST=0.0.0.0` y `PORT=4173` (o tu puerto preferido).
+- Termina TLS en tu proxy reverso (Nginx, Caddy, Cloudflare) **o** configura `RTVC_WEB_TLS_CERT` y `RTVC_WEB_TLS_KEY` para que Node sirva HTTP/2 con TLS directamente.
+- Define `RTVC_WEB_PUBLIC_ORIGIN=https://tu-dominio.com` para activar URLs canónicas, `/robots.txt`, `/sitemap.xml` y JSON-LD.
+- Las reacciones y comentarios en navegador requieren HTTPS (o `127.0.0.1`/`localhost`).
+
+Consulta todos los detalles (red LAN en macOS, PWA e iOS/Safari, matriz de resoluciones) en [`web/README.md`](web/README.md).
+
+---
+
+### 4. Escritorio (`desktop/` — macOS, Windows y Linux)
+
+```bash
+bun install --cwd web --frozen-lockfile
+bun install --cwd desktop --frozen-lockfile
+cd desktop
+
+# macOS (Apple Silicon / Intel)
+bun run build --bundles app,dmg
+
+# Windows
+bun run build --bundles nsis
+
+# Linux
+bun run build --bundles deb,appimage
+```
+Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
+- **DMG Intel desde Apple Silicon:** instala el target Rust `x86_64-apple-darwin` y ejecuta `RTVC_DESKTOP_TARGET=x86_64-apple-darwin bun run build --bundles app,dmg --target x86_64-apple-darwin`.
+- **Firma local rápida en macOS:** `APPLE_SIGNING_IDENTITY=- bun run build --bundles app,dmg`.
+- **Compilación automática en la nube:** el workflow **Compilar RTVCPlay Desktop** ([`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)) genera los instaladores de macOS, Windows y Linux y los publica como artefactos descargables.
+- **Comunidad con Supabase:** copia [`desktop/community.env.example`](desktop/community.env.example) como `community.env` en `co.rtvcplay.desktop` (ver [`desktop/README.md`](desktop/README.md)).
+
+---
+
+### 5. Portal configurador de complementos (`addon-portal/`)
+
+El portal web vive **fuera** del APK para que la app Android se compile sin catálogos ni URLs de terceros preinstalados.
+1. Publica el contenido de `addon-portal/` (`index.html` y `manifests/`) en **GitHub Pages** o **Cloudflare Pages**.
+2. Compila `:mobile` apuntando a tu URL pública con `OPENRTV_ADDON_PORTAL_URL`.
+
+Consulta [`addon-portal/README.md`](addon-portal/README.md) para el paso a paso.
+
+---
+
+## Integración con Supabase
+
+Supabase es **opcional**: sin él funcionan el catálogo, la reproducción HLS, *Mi Lista*, *Seguir viendo*, búsqueda y descargas privadas en Android. Al conectarlo se activan **Top 10**, **Me gusta / No me gusta**, **comentarios en hilos con reacciones** y protección anti-spam **ALTCHA**.
+
+Resumen rápido:
+1. Crea un proyecto en Supabase y aplica las 6 migraciones de `supabase/migrations/`:
+   ```bash
+   supabase login
+   supabase link --project-ref TU_PROJECT_REF
+   supabase db push
+   ```
+2. Copia `Project URL` (`https://<ref>.supabase.co`) y la **Publishable Key** (`sb_publishable_...`) desde *Project Settings → API Keys*.
+3. Conecta los clientes usando [`supabase/README.md`](supabase/README.md) (Android por variables de compilación, Web en `web/.env`, Desktop en `community.env`).
+
+---
+
+## Variables de entorno del monorepo
+
+Plantilla completa en [`.env.example`](.env.example):
+
+| Variable | Clientes | Uso |
+| --- | --- | --- |
+| `RTVC_SUPABASE_URL` | Android, Web, Desktop | URL del proyecto (`https://<ref>.supabase.co`) |
+| `RTVC_SUPABASE_PUBLISHABLE_KEY` | Android, Web, Desktop | Clave pública moderna (`sb_publishable_...`). Nunca usar `service_role` |
+| `OPENRTV_ADDON_PORTAL_URL` | Android (`:mobile`) | URL HTTPS del portal configurador externo |
+| `RTVC_KEYSTORE_PATH` / `RTVC_KEYSTORE_PASS` / `RTVC_KEY_ALIAS` / `RTVC_KEY_PASS` | Android (`:mobile`, `:tv`) | Alternativa por entorno a `keystore.properties` |
+| `RTVC_WEB_HOST` / `PORT` | Web | Interfaz y puerto del servidor Node.js (por defecto `127.0.0.1:4173`) |
+| `RTVC_WEB_PUBLIC_ORIGIN` | Web | Origen HTTPS público (activa canonical URLs, `robots.txt` y `sitemap.xml`) |
+| `RTVC_WEB_TLS_CERT` / `RTVC_WEB_TLS_KEY` | Web | Certificado y clave privada opcionales para HTTP/2 + TLS directo |
+| `RTVC_DESKTOP_TARGET` | Desktop | Target de compilación cruzada del sidecar de Bun (ej. `x86_64-apple-darwin`) |
+
+---
+
+## Configuración para usuarios finales (Android)
+
+Al abrir **Open RTV Colombia** por primera vez, el asistente de 4 pasos guía al usuario:
+1. **Bienvenida** → `Siguiente`
+2. **Complementos estilo Stremio** → `Siguiente`
+3. **Términos y condiciones** (aceptación obligatoria) → `Aceptar y continuar`
+4. **Configurar fuente** — 3 opciones:
+   - **1 botón desde la web (recomendado):** abre el configurador externo, revisa la fuente (VOD, pódcast, infantil y canales en vivo) y regresa automáticamente vía `openrtv://install?config=...`.
+   - **URL manual:** pega una URL HTTPS de un `manifest.json`, CMS compatible, catálogo JSON o lista M3U/IPTV.
+   - **Catálogo libre:** prueba inmediata con obras Creative Commons de Blender Foundation.
+
+- **Gestionar proveedores:** icono de engranaje (móvil) o **Fuentes** (tablet).
+- **Descargas privadas:** se guardan solo dentro del almacenamiento privado de la app, con límite configurable entre **`0.5 GB` y `12 GB`** (por defecto **`5 GB`**).
+
+---
+
+## Integración continua (GitHub Actions)
+
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — En cada push a `main` y pull request compila `web/`, verifica el servidor y los recursos PWA, y compila `:mobile:assembleDebug` y `:tv:assembleDebug`.
+- **[`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)** — Empaqueta instaladores de macOS (`app,dmg`), Windows (`nsis`) y Linux (`deb,appimage`) y los sube como artefactos descargables cuando cambian los archivos de `desktop/`, `web/` o la interfaz compartida.
+
+---
 
 ## Licencia y atribución obligatoria
 

@@ -18,6 +18,7 @@ keystore.properties
 .DS_Store
 /.codex-attachments/
 /dist/*.apk
+/dist/*.aab
 /dist/*.idsig
 /supabase/.temp/
 

@@ -7,7 +7,7 @@ def publishableKey = providers.environmentVariable("RTVC_SUPABASE_PUBLISHABLE_KE
 if (publishableKey && !publishableKey.startsWith("sb_publishable_")) {
     throw new GradleException("RTVC_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key")
 }
-if (rankingsUrl && !(rankingsUrl ==~ /https:\/\/[a-z0-9]+\.supabase\.co\/?/)) {
+if (rankingsUrl && !(rankingsUrl ==~ /(?i)https:\/\/[a-z0-9-]+\.supabase\.co\/?/)) {
     throw new GradleException("RTVC_SUPABASE_URL requires the project's HTTPS Supabase URL")
 }
 

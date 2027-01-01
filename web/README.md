@@ -11,7 +11,7 @@ bun run start
 
 Abre http://127.0.0.1:4173. Bun genera la compilación en `web/build/` con JavaScript y CSS minificados y variantes Brotli y gzip. Node sirve esa compilación por HTTP/2 cuando hay TLS. Repite `bun run build` después de editar los archivos web. El servidor reutiliza el catálogo y las fichas de la aplicación móvil. El reproductor usa HLS nativo si está disponible y HLS.js en otros navegadores compatibles.
 
-Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `RTVC_SUPABASE_URL` y `RTVC_SUPABASE_PUBLISHABLE_KEY`. La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
+Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `RTVC_SUPABASE_URL` y `RTVC_SUPABASE_PUBLISHABLE_KEY` (consulta la [guía completa de Supabase](../supabase/README.md)). La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
 
 Para servirlo en otro equipo, configura `RTVC_WEB_HOST` y `PORT` y termina TLS en el proxy de tu entorno o configura `RTVC_WEB_TLS_CERT` y `RTVC_WEB_TLS_KEY` con las rutas del certificado y la clave del servidor. Las reacciones de la comunidad y la publicación requieren HTTPS o una dirección de bucle local, además de almacenamiento local habilitado. Mi Lista y el progreso se guardan en el navegador. El voto comunitario del navegador y el del televisor usan identificadores independientes.
 
