@@ -32,8 +32,8 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           base_url=http://127.0.0.1:4173
           curl --fail --silent --show-error --retry 5 --retry-connrefused "$base_url/" -o /tmp/openrtv-home.html
-          grep -q '/assets/rtvcplay-icon.png' /tmp/openrtv-home.html
-          for asset in /assets/rtvcplay-icon.png /manifest.webmanifest /service-worker.js; do
+          grep -q '/assets/openrtv-icon.svg' /tmp/openrtv-home.html
+          for asset in /assets/openrtv-icon.svg /manifest.webmanifest /service-worker.js /config.js; do
             curl --fail --silent --show-error "$base_url$asset" -o /dev/null
           done
   android:

@@ -138,7 +138,7 @@ public class PlayerActivity extends Activity {
     private static final long NEXT_EP_REDISARM_MARGIN_MS = 20_000L;
     private static final int NEXT_EP_END_COUNTDOWN_SEC = 8;
 
-    // Official RTVCPlay cinema palette
+    // Open RTV Colombia cinema palette
     private static final int COLOR_CERULEAN = Color.parseColor("#009BDB");
     private static final int COLOR_CYAN = Color.parseColor("#00EAFF");
     private static final int COLOR_LIVE_RED = Color.parseColor("#E6CD2947");
@@ -681,7 +681,7 @@ public class PlayerActivity extends Activity {
 
     // Payload state
     private String itemId = "";
-    private String mainTitle = "RTVCPlay";
+    private String mainTitle = "Open RTV Colombia";
     private String mainSubtitle = "";
     private String mainSynopsis = "";
     private String trailerAssetId = "";
@@ -1345,7 +1345,7 @@ public class PlayerActivity extends Activity {
             JSONObject obj = new JSONObject(raw);
             itemId = obj.optString("itemId", "");
             commentsEnabled = obj.optBoolean("commentsEnabled") && isTvMode && TvDiscussion.available(itemId);
-            mainTitle = obj.optString("title", "RTVCPlay");
+            mainTitle = obj.optString("title", "Open RTV Colombia");
             mainSubtitle = obj.optString("subtitle", "");
             mainSynopsis = obj.optString("synopsis", "");
             trailerAssetId = obj.optString("trailerAssetId", "");
@@ -1625,7 +1625,7 @@ public class PlayerActivity extends Activity {
         titleCol.setOrientation(LinearLayout.VERTICAL);
 
         osdEyebrowView = new TextView(this);
-        osdEyebrowView.setText(isLive ? "EN VIVO · RTVCPLAY" : "RTVCPLAY");
+        osdEyebrowView.setText(isLive ? "EN VIVO · OPEN RTV" : "OPEN RTV COLOMBIA");
         osdEyebrowView.setTextColor(COLOR_CYAN);
         osdEyebrowView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         osdEyebrowView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -3202,7 +3202,7 @@ public class PlayerActivity extends Activity {
         boolean wasVisible = pausePanel.getVisibility() == View.VISIBLE;
         boolean hadFocus = pausePanel.hasFocus();
         pausePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        osdEyebrowView.setText(visible ? "EN PAUSA" : isLive ? "EN VIVO · RTVCPLAY" : "RTVCPLAY");
+        osdEyebrowView.setText(visible ? "EN PAUSA" : isLive ? "EN VIVO · OPEN RTV" : "OPEN RTV COLOMBIA");
         if (visible && !wasVisible) btnContinue.requestFocus();
         else if (!visible && hadFocus) btnPlayPause.requestFocus();
         return visible;
@@ -3570,7 +3570,7 @@ public class PlayerActivity extends Activity {
         String displaySub = TextUtils.isEmpty(entry.subtitle) ? mainSubtitle : entry.subtitle;
         loadingTitle.setText(displayTitle);
         setLoading(true);
-        osdEyebrowView.setText(isLive ? "EN VIVO · RTVCPLAY" : "RTVCPLAY");
+        osdEyebrowView.setText(isLive ? "EN VIVO · OPEN RTV" : "OPEN RTV COLOMBIA");
         osdTitleView.setText(displayTitle);
         osdSubtitleView.setText(displaySub);
         osdSubtitleView.setVisibility(TextUtils.isEmpty(displaySub) ? View.GONE : View.VISIBLE);

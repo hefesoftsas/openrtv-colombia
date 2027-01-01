@@ -1,6 +1,6 @@
-# Open RTV Colombia Addon Portal (configurador web estilo Stremio / Torrentio)
+# Open RTV Colombia — Landing y Configurador de Complementos
 
-Esta carpeta vive **fuera** de los APKs de Android y Android TV para que **Open RTV Colombia** se compile sin ninguna URL ni catálogo de terceros preconfigurado.
+Esta carpeta contiene la **landing oficial** y el **configurador web estilo Stremio / Torrentio** de **Open RTV Colombia**. Vive **fuera** de los APKs de Android y Android TV para que la app se compile sin ninguna URL ni catálogo de terceros preconfigurado.
 
 ## URL oficial (GitHub Pages)
 

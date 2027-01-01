@@ -115,9 +115,9 @@ Luego ejecuta `bun run build && bun run start` dentro de `web/`. En la web, el s
 
 ### Escritorio (`desktop/` — macOS, Windows, Linux)
 Copia [`desktop/community.env.example`](../desktop/community.env.example) como `community.env` en el directorio de configuración del sistema:
-- **macOS:** `~/Library/Application Support/co.rtvcplay.desktop/community.env`
-- **Windows:** `%APPDATA%\co.rtvcplay.desktop\community.env`
-- **Linux:** `${XDG_CONFIG_HOME:-~/.config}/co.rtvcplay.desktop/community.env`
+- **macOS:** `~/Library/Application Support/com.openrtv.colombia.desktop/community.env`
+- **Windows:** `%APPDATA%\com.openrtv.colombia.desktop\community.env`
+- **Linux:** `${XDG_CONFIG_HOME:-~/.config}/com.openrtv.colombia.desktop/community.env`
 
 Reinicia la app de escritorio para que cargue el archivo. La clave publicable **no** se empaqueta dentro del instalador.
 

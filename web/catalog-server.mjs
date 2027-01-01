@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
 
-export const CMS = 'https://cms.rtvcplay.co';
+export const CMS = (process.env.OPENRTV_WEB_CMS_URL || '').replace(/\/+$/, '');
 export const HOME = '/api/v1/taxonomy_term/secciones/74';
 export const titleId = (value) => /^[1-9]\d{0,8}$/.test(String(value)) ? String(value) : '';
 const ttl = 15 * 60_000;
-const artworkOrigin = 'https://rtvcplay-v2.s3-accelerate.amazonaws.com';
+const artworkOrigin = (process.env.OPENRTV_WEB_ARTWORK_ORIGIN || '').replace(/\/+$/, '');
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const text = (value) => typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
 
 function pictureUrl(value) {
+  if (!artworkOrigin) return '';
   try {
     const url = new URL(value);
     return url.origin === artworkOrigin ? url.href : '';
@@ -20,6 +21,7 @@ function pictureUrl(value) {
 }
 
 async function upstream(path) {
+  if (!CMS) return null;
   const response = await fetch(CMS + path, { redirect: 'error', signal: AbortSignal.timeout(4500) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Catálogo no disponible');
@@ -43,55 +45,72 @@ export function createCatalog() {
   const titles = new Map();
 
   async function cacheArtwork(source) {
-    if (!source) return null;
-    const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(4000) });
-    const type = response.headers.get('content-type')?.split(';')[0];
-    const size = Number(response.headers.get('content-length'));
-    if (!response.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type) || size < 1 || size > 1_500_000) return null;
-    const raw = Buffer.from(await response.arrayBuffer());
-    if (raw.length !== size) return null;
-    const hash = createHash('sha256').update(raw).digest('hex').slice(0, 20);
-    const url = '/artwork/' + hash;
-    art.set(url, { raw, type, etag: '"' + hash + '"' });
-    while (art.size > 8) art.delete(art.keys().next().value);
-    return [source, url];
+    if (!source) return '';
+    const key = '/artwork/' + createHash('sha256').update(source).digest('hex').slice(0, 20);
+    if (art.has(key)) return key;
+    try {
+      const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(3500) });
+      const type = response.headers.get('content-type') || '';
+      const bytes = response.ok && /^image\/(jpeg|png|webp|avif)/i.test(type) ? Buffer.from(await response.arrayBuffer()) : null;
+      if (!bytes?.length || bytes.length > 900_000) return '';
+      art.set(key, { raw: bytes, type: type.split(';')[0], etag: 'W/"' + key.slice(9) + '"' });
+      return key;
+    } catch {
+      return '';
+    }
   }
 
-  function refresh() {
-    if (home && Date.now() - home.updated < ttl) return Promise.resolve(home);
-    if (!pending) pending = (async () => {
-      const raw = await upstream(HOME);
-      if (!Array.isArray(raw?.widgets)) return home;
-      const featured = card(raw.widgets[0]?.contents?.[0]);
-      const items = new Map();
-      for (const widget of raw.widgets) {
-        for (const item of widget.contents || []) {
-          const entry = card(item);
-          if (entry.id && entry.title && !items.has(entry.id)) items.set(entry.id, entry);
+  async function refresh() {
+    if (!CMS) return null;
+    if (home && Date.now() - home.at < ttl) return home;
+    if (pending) return pending;
+    pending = (async () => {
+      try {
+        const raw = await upstream(HOME);
+        if (!raw) return home || null;
+        const items = new Map();
+        const collect = (node) => {
+          if (!node || typeof node !== 'object') return;
+          if (Array.isArray(node)) { node.forEach(collect); return; }
+          if (node.title && (node.image?.poster?.path || node.image?.cover_desktop?.path)) {
+            const entry = card(node);
+            if (entry.id && entry.title && !items.has(entry.id)) items.set(entry.id, entry);
+          }
+          if (Array.isArray(node.widgets)) node.widgets.forEach(collect);
+          if (Array.isArray(node.items)) node.items.forEach(collect);
+        };
+        collect(raw);
+        const featured = [...items.values()].find((entry) => entry.image) || [...items.values()][0] || null;
+        const artwork = {};
+        if (featured) {
+          for (const src of [featured.image, featured.mobile]) {
+            const key = await cacheArtwork(src);
+            if (key) artwork[src] = key;
+          }
         }
+        home = { at: Date.now(), raw, items, featured, artwork };
+        return home;
+      } catch {
+        return home || null;
+      } finally {
+        pending = null;
       }
-      const results = await Promise.allSettled([...new Set([featured.image, featured.mobile])].map(cacheArtwork));
-      const artwork = Object.fromEntries(results.flatMap((r) => r.status === 'fulfilled' && r.value ? [r.value] : []));
-      home = { raw, featured, artwork, items, updated: Date.now() };
-      return home;
-    })().catch(() => home).finally(() => { pending = null; });
+    })();
     return pending;
   }
 
   async function title(id) {
-    const cached = titles.get(id);
-    if (cached && Date.now() - cached.updated < ttl) return cached.value;
-    const detail = await upstream('/api/v1/node/production/' + id);
-    const name = text(detail?.title);
-    const value = name ? {
-      id, title: name,
-      description: text(detail.longDescription || detail.description),
-      image: pictureUrl(detail.resource?.image?.cover_desktop?.path || detail.resource?.image?.poster?.path)
-    } : null;
-    titles.set(id, { updated: Date.now(), value });
-    while (titles.size > 128) titles.delete(titles.keys().next().value);
+    if (!CMS) return null;
+    const valid = titleId(id);
+    if (!valid) return null;
+    const cached = titles.get(valid);
+    if (cached && Date.now() - cached.at < ttl) return cached.value;
+    const data = await upstream('/api/v1/node/' + valid);
+    if (!data) return null;
+    const value = card(data);
+    titles.set(valid, { at: Date.now(), value });
     return value;
   }
 
-  return { refresh, title, art, snapshot: () => home };
+  return { refresh, title, snapshot: () => home || null, art };
 }

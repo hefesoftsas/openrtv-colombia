@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Periodic background JobService checking the official RTVCPlay Home CMS catalog
+ * Periodic background JobService checking the active Open RTV Colombia Home catalog
  * every 6 hours for newly added series, movies, and documentaries.
  */
 public final class CatalogReleaseJobService extends JobService {

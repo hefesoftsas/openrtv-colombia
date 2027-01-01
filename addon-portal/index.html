@@ -3,67 +3,124 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Open RTV Colombia · Configurador de Complementos</title>
+  <title>Open RTV Colombia · Reproductor abierto multiplataforma</title>
+  <meta name="description" content="Reproductor open source (Apache 2.0) para Android TV, móvil, tablet, web/PWA y escritorio con complementos estilo Stremio, descargas privadas y Supabase opcional." />
+  <meta name="theme-color" content="#131313" />
+  <meta property="og:title" content="Open RTV Colombia · Radio, TV y Memoria" />
+  <meta property="og:description" content="Reproductor moderno y abierto para Android TV, móvil, web y escritorio. Configura tus fuentes en un clic." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="assets/openrtv-icon.svg" />
   <style>
     :root {
       color-scheme: dark;
       --bg: #131313;
+      --bg-elev: #1b1d22;
       --surface: #222222;
-      --border: rgba(255, 255, 255, 0.12);
+      --surface-soft: rgba(255, 255, 255, 0.045);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(0, 234, 255, 0.34);
       --text: #ffffff;
       --muted: #b8c0cc;
+      --subtle: #8c96a6;
       --cyan: #00eaff;
       --blue: #009bdb;
       --gold: #f3d333;
+      --grad-brand: linear-gradient(135deg, #6d28d9, #db2777 50%, #ff7a18);
+      --grad-cta: linear-gradient(90deg, #009bdb, #00eaff);
+      --maxw: 1120px;
+      --radius: 20px;
     }
+
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background:
-        radial-gradient(circle at 18% 12%, rgba(0, 155, 219, 0.16), transparent 45%),
-        radial-gradient(circle at 86% 82%, rgba(0, 234, 255, 0.09), transparent 44%),
+        radial-gradient(ellipse 80% 55% at 12% 0%, rgba(0, 155, 219, 0.18), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 92% 14%, rgba(109, 40, 217, 0.16), transparent 62%),
+        radial-gradient(ellipse 70% 55% at 50% 96%, rgba(0, 234, 255, 0.08), transparent 60%),
         var(--bg);
       color: var(--text);
-      padding: 24px 16px 48px;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
+      line-height: 1.55;
+      overflow-x: hidden;
     }
-    .card {
-      width: 100%;
-      max-width: 520px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 24px 20px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+
+    a { color: inherit; }
+    .container { width: 100%; max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
+
+    /* ================= Navbar ================= */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(19, 19, 19, 0.78);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .brand {
+    .nav-inner {
       display: flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 10px;
+      justify-content: space-between;
+      gap: 16px;
+      height: 68px;
     }
-    .logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #6d28d9, #db2777 50%, #ff7a18);
-      display: grid;
-      place-items: center;
-      font-weight: 900;
-      font-size: 20px;
-      color: #fff;
-      box-shadow: 0 6px 20px rgba(219, 39, 119, 0.35);
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
     }
-    h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
-    h1 span { color: var(--cyan); font-weight: 500; }
-    .subtitle { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+    .brand img { width: 34px; height: 34px; display: block; }
+    .brand .accent { color: var(--cyan); font-weight: 500; }
+    .brand .tag {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      border: 1px solid rgba(243, 211, 51, 0.35);
+      background: rgba(243, 211, 51, 0.1);
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a { text-decoration: none; transition: color 0.15s ease; }
+    .nav-links a:hover { color: #fff; }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: var(--grad-cta);
+      color: #061018 !important;
+      font-weight: 800;
+      font-size: 13px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    @media (max-width: 760px) {
+      .nav-links a:not(.nav-cta) { display: none; }
+      .brand .tag { display: none; }
+    }
+
+    /* ================= Buttons ================= */
     .btn {
-      width: 100%;
-      min-height: 50px;
+      min-height: 48px;
+      padding: 0 22px;
       border: none;
       border-radius: 999px;
       font-size: 15px;
@@ -74,115 +131,301 @@
       justify-content: center;
       gap: 8px;
       text-decoration: none;
-      transition: transform 0.12s ease, opacity 0.15s ease;
+      transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease;
     }
     .btn:active { transform: scale(0.98); }
     .btn-primary {
-      background: linear-gradient(90deg, var(--blue), var(--cyan));
+      background: var(--grad-cta);
       color: #061018;
-      margin-bottom: 10px;
+      box-shadow: 0 10px 30px rgba(0, 155, 219, 0.28);
     }
+    .btn-primary:hover { box-shadow: 0 14px 36px rgba(0, 234, 255, 0.36); transform: translateY(-1px); }
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.09);
-      color: #fff;
-      border: 1px solid var(--border);
-      min-height: 44px;
-      font-size: 14px;
-    }
-    .channels-box {
-      margin: 12px 0 16px;
-      padding: 11px 13px;
-      border-radius: 14px;
-      background: rgba(0, 155, 219, 0.11);
-      border: 1px solid rgba(0, 234, 255, 0.25);
-    }
-    .channels-title {
-      font-size: 11.5px;
-      font-weight: 800;
-      color: var(--cyan);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 8px;
-    }
-    .channel-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .ch-chip {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
       color: #fff;
-    }
-    details.adv {
-      margin-top: 14px;
-      padding: 12px 13px;
-      border-radius: 14px;
-      background: rgba(0, 0, 0, 0.24);
       border: 1px solid var(--border);
     }
-    details.adv summary {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--cyan);
-      cursor: pointer;
-    }
-    .section { margin-top: 14px; }
-    label.field-label {
-      display: block;
-      font-size: 11.5px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    select, input[type="url"], input[type="text"] {
-      width: 100%;
-      min-height: 44px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(0, 0, 0, 0.35);
-      color: #fff;
-      padding: 0 13px;
-      font-size: 14px;
-      outline: none;
-    }
-    select:focus, input:focus { border-color: var(--cyan); }
-    .modules {
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.13); }
+    .btn-full { width: 100%; }
+
+    /* ================= Hero ================= */
+    .hero {
+      padding: 64px 0 56px;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 44px;
+      align-items: center;
     }
-    .mod-pill {
-      display: flex;
+    @media (max-width: 920px) {
+      .hero { grid-template-columns: 1fr; padding: 40px 0 36px; gap: 36px; }
+    }
+    .pill {
+      display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 11px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      font-size: 13px;
-      cursor: pointer;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 234, 255, 0.28);
+      background: rgba(0, 155, 219, 0.12);
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 18px;
     }
-    .mod-pill input { accent-color: var(--cyan); width: 16px; height: 16px; }
-    .link-box {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: clamp(32px, 4.8vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+    }
+    .hero h1 .grad {
+      background: linear-gradient(90deg, #ffffff 10%, #00eaff 62%, #009bdb 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero p.lead {
+      margin: 0 0 26px;
+      font-size: 16.5px;
+      color: var(--muted);
+      max-width: 540px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--subtle);
+    }
+    .hero-meta strong { color: #e2e8f0; }
+
+    /* ================= Multi-device Showcase ================= */
+    .showcase {
+      position: relative;
+      padding: 18px 0 36px;
+    }
+    .tv-mock {
+      position: relative;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background:
+        radial-gradient(circle at 80% 24%, rgba(219, 39, 119, 0.28), transparent 44%),
+        radial-gradient(circle at 18% 82%, rgba(0, 155, 219, 0.34), transparent 52%),
+        linear-gradient(145deg, #1a1d24, #0d0f13);
+      aspect-ratio: 16 / 10;
+      padding: 18px;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    .tv-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       font-size: 11px;
       color: var(--muted);
-      word-break: break-all;
-      max-height: 76px;
-      overflow-y: auto;
     }
+    .tv-top-brand { display: flex; align-items: center; gap: 7px; font-weight: 800; color: #fff; font-size: 13px; }
+    .tv-top-brand img { width: 20px; height: 20px; }
+    .tv-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .tv-center { padding: 12px 0; max-width: 72%; }
+    .tv-kicker { font-size: 10px; letter-spacing: 0.14em; color: var(--gold); font-weight: 800; text-transform: uppercase; margin-bottom: 6px; }
+    .tv-center h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.15; letter-spacing: -0.02em; }
+    .tv-center p { margin: 0; font-size: 11.5px; color: var(--muted); }
+    .tv-rows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .tv-tile {
+      height: 54px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 7px;
+      display: flex;
+      align-items: flex-end;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.55));
+    }
+    .tv-tile:nth-child(1) { border-color: rgba(0, 234, 255, 0.7); box-shadow: 0 0 0 2px rgba(0, 234, 255, 0.22); }
+    .tv-tile:nth-child(2) { background: linear-gradient(160deg, rgba(0, 155, 219, 0.42), rgba(0, 0, 0, 0.7)); }
+    .tv-tile:nth-child(3) { background: linear-gradient(160deg, rgba(109, 40, 217, 0.45), rgba(0, 0, 0, 0.7)); }
+    .tv-tile:nth-child(4) { background: linear-gradient(160deg, rgba(255, 122, 24, 0.38), rgba(0, 0, 0, 0.7)); }
+
+    .phone-mock {
+      position: absolute;
+      right: -8px;
+      bottom: 0;
+      width: 158px;
+      border-radius: 24px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(180deg, #16181f, #0d0e11);
+      padding: 12px 10px 10px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+    }
+    @media (max-width: 920px) {
+      .phone-mock { right: 10px; width: 140px; }
+    }
+    .phone-card {
+      border-radius: 14px;
+      padding: 10px;
+      background: linear-gradient(145deg, rgba(0, 155, 219, 0.28), rgba(109, 40, 217, 0.26));
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 10px;
+    }
+    .phone-card .small { font-size: 9px; color: var(--cyan); font-weight: 800; text-transform: uppercase; }
+    .phone-card .big { font-size: 12px; font-weight: 800; margin: 2px 0 6px; }
+    .dl-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+    .dl-bar span { display: block; width: 42%; height: 100%; background: var(--grad-cta); }
+    .phone-stats { font-size: 9.5px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 5px; }
+    .float-nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(34, 34, 34, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      text-align: center;
+      font-size: 9px;
+      color: var(--muted);
+    }
+    .float-nav .active {
+      background: rgba(0, 234, 255, 0.18);
+      color: var(--cyan);
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 3px 0;
+    }
+    .float-nav span { padding: 3px 0; }
+
+    /* ================= Sections ================= */
+    section.block { padding: 56px 0; }
+    .sec-head { text-align: center; max-width: 680px; margin: 0 auto 36px; }
+    .sec-eyebrow {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+    .sec-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(25px, 3.6vw, 36px);
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+    .sec-head p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 960px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 820px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .grid-4, .grid-3 { grid-template-columns: 1fr; } }
+
+    .feature-card {
+      background: linear-gradient(180deg, rgba(34, 34, 34, 0.85), rgba(24, 26, 31, 0.92));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+    .feature-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .icon-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      background: rgba(0, 155, 219, 0.16);
+      border: 1px solid rgba(0, 234, 255, 0.25);
+    }
+    .feature-card h3 { margin: 0; font-size: 17px; letter-spacing: -0.015em; }
+    .feature-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .feature-card .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+    .mini-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #d6dce6;
+    }
+
+    /* ================= Configurator Card ================= */
+    .config-wrap {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .config-wrap { grid-template-columns: 1fr; } }
+    .steps-list { display: flex; flex-direction: column; gap: 14px; }
+    .step-item {
+      display: flex;
+      gap: 14px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--grad-cta);
+      color: #061018;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 13px;
+    }
+    .step-item strong { display: block; margin-bottom: 3px; font-size: 15px; }
+    .step-item span { font-size: 13.5px; color: var(--muted); }
+
+    .card {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid rgba(0, 234, 255, 0.25);
+      border-radius: 24px;
+      padding: 26px 22px;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .card-head img { width: 42px; height: 42px; }
+    .card-head h3 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .card-head h3 span { color: var(--cyan); font-weight: 500; }
+    .subtitle { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
     .target-switch {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -190,11 +433,11 @@
       margin: 0 0 14px;
       padding: 4px;
       border-radius: 999px;
-      background: rgba(0, 0, 0, 0.34);
+      background: rgba(0, 0, 0, 0.36);
       border: 1px solid var(--border);
     }
     .target-btn {
-      min-height: 38px;
+      min-height: 40px;
       border: none;
       border-radius: 999px;
       background: transparent;
@@ -208,6 +451,35 @@
       background: rgba(0, 234, 255, 0.18);
       color: var(--cyan);
       box-shadow: inset 0 0 0 1px rgba(0, 234, 255, 0.35);
+    }
+    .card .btn { width: 100%; }
+    .card .btn-primary { margin-bottom: 10px; }
+    .card .btn-secondary { min-height: 44px; font-size: 14px; }
+
+    .channels-box {
+      margin: 14px 0 0;
+      padding: 12px 13px;
+      border-radius: 14px;
+      background: rgba(0, 155, 219, 0.11);
+      border: 1px solid rgba(0, 234, 255, 0.25);
+    }
+    .channels-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+    .channel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ch-chip {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #fff;
     }
     .tv-hint-box {
       margin: 12px 0 0;
@@ -250,105 +522,433 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .notice {
-      margin-top: 16px;
+    details.adv {
+      margin-top: 14px;
+      padding: 12px 13px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid var(--border);
+    }
+    details.adv summary { font-size: 13px; font-weight: 700; color: var(--cyan); cursor: pointer; }
+    .section { margin-top: 14px; }
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    select, input[type="url"], input[type="text"] {
+      width: 100%;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+      padding: 0 13px;
+      font-size: 14px;
+      outline: none;
+    }
+    select:focus, input:focus { border-color: var(--cyan); }
+    .modules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .mod-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .mod-pill input { accent-color: var(--cyan); width: 16px; height: 16px; }
+    .link-box {
+      margin-top: 12px;
       padding: 10px 12px;
       border-radius: 12px;
-      background: rgba(243, 211, 51, 0.11);
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-all;
+      max-height: 76px;
+      overflow-y: auto;
+    }
+    .notice {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(243, 211, 51, 0.1);
       border: 1px solid rgba(243, 211, 51, 0.28);
       color: #ffe899;
       font-size: 12px;
       line-height: 1.45;
     }
-    .toast {
-      margin-top: 10px;
-      text-align: center;
-      font-size: 12.5px;
-      color: var(--cyan);
-      min-height: 18px;
+    .toast { margin-top: 10px; text-align: center; font-size: 12.5px; color: var(--cyan); min-height: 18px; }
+
+    /* ================= Deploy Strip ================= */
+    .code-line {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #bae6fd;
+      overflow-x: auto;
+      white-space: nowrap;
     }
+
+    /* ================= Footer ================= */
+    footer {
+      margin-top: 40px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 32px 0 44px;
+      color: var(--subtle);
+      font-size: 13px;
+    }
+    .foot-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+    }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    .foot-links a { color: var(--muted); text-decoration: none; }
+    .foot-links a:hover { color: var(--cyan); }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="brand">
-      <div class="logo">▶</div>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#inicio">
+        <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" />
+        <span>Open<span class="accent">RTV</span> Colombia</span>
+        <span class="tag">Apache 2.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#plataformas">Plataformas</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#configurador">Configurador</a>
+        <a href="#descargar">Desplegar</a>
+        <a href="https://github.com/hefesoftsas/openrtv-colombia" target="_blank" rel="noopener">GitHub ↗</a>
+        <a class="nav-cta" href="#configurador">⚡ Configurar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <!-- Hero -->
+    <section class="container hero">
       <div>
-        <h1>Open<span>RTV</span> Colombia Addons</h1>
-      </div>
-    </div>
-    <p class="subtitle">Con <strong>un solo botón</strong> configuras todo el catálogo bajo demanda, pódcast, infantil y los <strong>5 canales de TV y radio en vivo</strong> en <strong>Open RTV Colombia</strong>.</p>
-
-    <div class="target-switch" role="tablist" aria-label="Selecciona tu dispositivo">
-      <button id="target-mobile" class="target-btn active" type="button" role="tab" aria-selected="true">📱 Móvil / Tablet</button>
-      <button id="target-tv" class="target-btn" type="button" role="tab" aria-selected="false">📺 Android TV</button>
-    </div>
-
-    <a id="install-btn" class="btn btn-primary" href="#">⚡ Configurar todo en Open RTV Colombia</a>
-    <button id="copy-btn" class="btn btn-secondary" type="button">📋 Copiar enlace openrtv://</button>
-
-    <div id="tv-hint" class="tv-hint-box" style="display:none">
-      <strong>¿Configurando un Android TV?</strong> Desde la app de TV pulsa <em>«⚡ Auto-configurar (1 clic)»</em>, o pega esta URL de manifiesto con la app <strong>Google TV Remote</strong>:
-      <div class="manifest-row">
-        <span id="manifest-url-text" class="manifest-url"></span>
-        <button id="copy-manifest-btn" class="btn-mini" type="button">Copiar URL</button>
-      </div>
-    </div>
-
-    <div id="channels-preview" class="channels-box">
-      <div class="channels-title">5 canales en vivo incluidos</div>
-      <div class="channel-chips">
-        <span class="ch-chip">Señal Colombia</span>
-        <span class="ch-chip">Canal Institucional</span>
-        <span class="ch-chip">Radio Nacional</span>
-        <span class="ch-chip">Radiónica</span>
-        <span class="ch-chip">Radiónica +</span>
-      </div>
-    </div>
-
-    <details class="adv">
-      <summary>Personalizar fuente o módulos</summary>
-      <div class="section">
-        <label class="field-label" for="preset">Tipo de fuente</label>
-        <select id="preset">
-          <option value="public_co">RTVC — Radio, TV y Memoria de Colombia (Todo incluido)</option>
-          <option value="demo_cc">Catálogo Libre (Creative Commons)</option>
-          <option value="drupal_vod">Otro servidor CMS compatible</option>
-          <option value="json_catalog">Catálogo JSON personalizado</option>
-          <option value="m3u">Lista M3U / IPTV personalizada</option>
-        </select>
-      </div>
-
-      <div class="section" id="url-section">
-        <label class="field-label" for="source-url">URL de la fuente (HTTPS)</label>
-        <input id="source-url" type="url" placeholder="https://cms.rtvcplay.co" value="https://cms.rtvcplay.co" />
-      </div>
-
-      <div class="section">
-        <label class="field-label" for="addon-name">Nombre visible en Open RTV Colombia</label>
-        <input id="addon-name" type="text" placeholder="Ej. RTVC Medios Públicos" value="RTVC Medios Públicos" />
-      </div>
-
-      <div class="section">
-        <label class="field-label">Módulos habilitados</label>
-        <div class="modules">
-          <label class="mod-pill"><input type="checkbox" id="m-movies" checked /> Películas y Docs</label>
-          <label class="mod-pill"><input type="checkbox" id="m-series" checked /> Series</label>
-          <label class="mod-pill"><input type="checkbox" id="m-live" checked /> TV y Radio en Vivo</label>
-          <label class="mod-pill"><input type="checkbox" id="m-podcast" checked /> Pódcast</label>
-          <label class="mod-pill"><input type="checkbox" id="m-kids" checked /> Infantil</label>
+        <div class="pill"><span class="pill-dot"></span> Código abierto · Sin cuentas ni anuncios · Atribución Apache 2.0</div>
+        <h1><span class="grad">Radio, TV y Memoria de Colombia</span> en un reproductor moderno</h1>
+        <p class="lead">
+          <strong>Open RTV Colombia</strong> es un monorepo multiplataforma para <strong>Android TV</strong>, <strong>móviles y tablets Android</strong>, <strong>Web / PWA</strong> y <strong>escritorio</strong>. No incluye catálogos de terceros preinstalados: agrega tus complementos en un clic.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#configurador">⚡ Configurar complemento (1 clic)</a>
+          <a class="btn btn-secondary" href="#descargar">⬇ Descargar y desplegar</a>
+          <a class="btn btn-secondary" href="https://github.com/hefesoftsas/openrtv-colombia" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+        <div class="hero-meta">
+          <span><strong>Motor:</strong> Media3 ExoPlayer + HLS.js</span>
+          <span><strong>Descargas:</strong> Privadas (0.5–12 GB)</span>
+          <span><strong>Comunidad:</strong> Supabase + ALTCHA</span>
         </div>
       </div>
 
-      <div id="preview-link" class="link-box"></div>
-    </details>
+      <div class="showcase" aria-hidden="true">
+        <div class="tv-mock">
+          <div class="tv-top">
+            <div class="tv-top-brand">
+              <img src="assets/openrtv-icon.svg" alt="" />
+              <span>Open<span style="color:#00eaff;font-weight:500;">RTV</span> <span style="font-size:10px;color:#f3d333;">TV</span></span>
+            </div>
+            <span class="tv-live-pill">● 5 SEÑALES EN VIVO</span>
+          </div>
+          <div class="tv-center">
+            <div class="tv-kicker">Complementos estilo Stremio</div>
+            <h3>Reproducción nativa en 4K / HLS</h3>
+            <p>D-pad espacial, búsqueda por voz, siguiente episodio automático y fichas enriquecidas con reparto y Wikipedia.</p>
+          </div>
+          <div class="tv-rows">
+            <div class="tv-tile">Destacados</div>
+            <div class="tv-tile">En Vivo</div>
+            <div class="tv-tile">Documentales</div>
+            <div class="tv-tile">Pódcast</div>
+          </div>
+        </div>
 
-    <div id="toast" class="toast"></div>
+        <div class="phone-mock">
+          <div class="phone-card">
+            <div class="small">Sin conexión</div>
+            <div class="big">Descargas privadas</div>
+            <div class="dl-bar"><span></span></div>
+            <div class="phone-stats"><span>5.0 GB máx</span><span>Hasta 12 GB</span></div>
+          </div>
+          <div class="float-nav">
+            <span class="active">Inicio</span>
+            <span>Explorar</span>
+            <span>En Vivo</span>
+            <span>Lista</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <div class="notice">
-      Al instalar un complemento declaras tener autorización legal para reproducir el contenido de la fuente seleccionada. Open RTV Colombia es solo un reproductor independiente y no aloja archivos multimedia.
-    </div>
+    <!-- Platforms -->
+    <section id="plataformas" class="block">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Un solo monorepo</div>
+          <h2>Disponible en todas tus pantallas</h2>
+          <p>Interfaz adaptada a cada dispositivo, compartiendo lógica de complementos, reproducción y metadatos.</p>
+        </div>
+        <div class="grid-4">
+          <article class="feature-card">
+            <div class="icon-badge">📱</div>
+            <h3>Android Móvil &amp; Tablet</h3>
+            <p>Barra inferior flotante estilo Netflix en teléfono, rail lateral adaptativo en tablet, gestos, PiP y descargas privadas dentro de la app.</p>
+            <div class="chip-row"><span class="mini-chip">:mobile</span><span class="mini-chip">APK / AAB</span><span class="mini-chip">API 23–35</span></div>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">📺</div>
+            <h3>Android TV / Google TV</h3>
+            <p>Navegación D-pad 2D, vista previa en el carrusel con audio, búsqueda por voz, gestor de fuentes y auto-configuración en un clic.</p>
+            <div class="chip-row"><span class="mini-chip">:tv</span><span class="mini-chip">Leanback</span><span class="mini-chip">openrtv://</span></div>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">🌐</div>
+            <h3>Web &amp; PWA</h3>
+            <p>Bundle minificado con Bun, servidor Node.js con HTTP/2 + TLS, Brotli/gzip, caché offline, SEO configurable e instalación PWA.</p>
+            <div class="chip-row"><span class="mini-chip">web/</span><span class="mini-chip">HLS.js</span><span class="mini-chip">Lighthouse 91–100</span></div>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">💻</div>
+            <h3>Escritorio</h3>
+            <p>Aplicación nativa ligera con Tauri 2 y sidecar de Bun. Instaladores automáticos desde GitHub Actions sin depender de Node en el equipo.</p>
+            <div class="chip-row"><span class="mini-chip">macOS DMG</span><span class="mini-chip">Windows NSIS</span><span class="mini-chip">Linux deb/AppImage</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="funciones" class="block">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Ingeniería de primer nivel</div>
+          <h2>Todo lo que esperas de una plataforma moderna</h2>
+          <p>Diseñado para abrir rápido, consumir poca memoria y respetar la privacidad del usuario.</p>
+        </div>
+        <div class="grid-3">
+          <article class="feature-card">
+            <div class="icon-badge">⚡</div>
+            <h3>Complementos estilo Stremio</h3>
+            <p>La app se compila limpia, sin URLs de terceros. Agrega manifiestos JSON, servidores CMS, listas M3U/IPTV o el catálogo libre Creative Commons.</p>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">⬇️</div>
+            <h3>Descargas privadas (0.5–12 GB)</h3>
+            <p>En Android, descarga series y películas únicamente dentro del almacenamiento privado de la app con cuota configurable y notificaciones en segundo plano.</p>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">📡</div>
+            <h3>Chromecast, AirPlay y PiP</h3>
+            <p>Envía la reproducción a tu televisor, mantén reproducción en segundo plano y navega con Picture-in-Picture o controles de pantalla.</p>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">🎬</div>
+            <h3>Metadatos enriquecidos</h3>
+            <p>Puntuaciones de IMDb y Rotten Tomatoes, reparto y dirección con ficha de artista y lector integrado de Wikipedia con enlaces clicables.</p>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">🛡️</div>
+            <h3>Comunidad opcional con Supabase</h3>
+            <p>Top 10, Me gusta / No me gusta y comentarios en hilos protegidos con RLS, RPCs <code>SECURITY DEFINER</code> y verificación anti-spam <strong>ALTCHA</strong>.</p>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">✨</div>
+            <h3>Experiencia cuidada</h3>
+            <p>Animación de inicio nativa, carrusel con parallax y gestos, contadores clicables por sección, Modo Niños y búsqueda instantánea o por voz.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Configurator -->
+    <section id="configurador" class="block">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Configurador externo</div>
+          <h2>Activa tu fuente en un solo botón</h2>
+          <p>Compatible con <strong>Open RTV Colombia</strong> en móvil, tablet y Android TV mediante enlaces profundos <code>openrtv://</code>.</p>
+        </div>
+
+        <div class="config-wrap">
+          <div class="steps-list">
+            <div class="step-item">
+              <div class="step-num">1</div>
+              <div>
+                <strong>Instala Open RTV Colombia</strong>
+                <span>Descarga el APK para móvil/tablet o Android TV desde el repositorio o compílalo en local.</span>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">2</div>
+              <div>
+                <strong>Elige tu dispositivo en el panel</strong>
+                <span>Cambia entre <em>Móvil / Tablet</em> y <em>Android TV</em>. La página detecta automáticamente tu equipo si vienes desde la app.</span>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">3</div>
+              <div>
+                <strong>Pulsa «Configurar todo»</strong>
+                <span>Tu dispositivo abrirá la confirmación en la app y activará el catálogo bajo demanda, pódcast, infantil y los 5 canales en vivo.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" />
+              <div>
+                <h3>Open<span>RTV</span> Addons</h3>
+              </div>
+            </div>
+            <p class="subtitle">Con <strong>un solo botón</strong> configuras todo el catálogo bajo demanda, pódcast, infantil y los <strong>5 canales de TV y radio en vivo</strong> en <strong>Open RTV Colombia</strong>.</p>
+
+            <div class="target-switch" role="tablist" aria-label="Selecciona tu dispositivo">
+              <button id="target-mobile" class="target-btn active" type="button" role="tab" aria-selected="true">📱 Móvil / Tablet</button>
+              <button id="target-tv" class="target-btn" type="button" role="tab" aria-selected="false">📺 Android TV</button>
+            </div>
+
+            <a id="install-btn" class="btn btn-primary" href="#">⚡ Configurar todo en Open RTV Colombia</a>
+            <button id="copy-btn" class="btn btn-secondary" type="button">📋 Copiar enlace openrtv://</button>
+
+            <div id="tv-hint" class="tv-hint-box" style="display:none">
+              <strong>¿Configurando un Android TV?</strong> Desde la app de TV pulsa <em>«⚡ Auto-configurar (1 clic)»</em>, o pega esta URL de manifiesto con la app <strong>Google TV Remote</strong>:
+              <div class="manifest-row">
+                <span id="manifest-url-text" class="manifest-url"></span>
+                <button id="copy-manifest-btn" class="btn-mini" type="button">Copiar URL</button>
+              </div>
+            </div>
+
+            <div id="channels-preview" class="channels-box">
+              <div class="channels-title">5 canales en vivo incluidos</div>
+              <div class="channel-chips">
+                <span class="ch-chip">Señal Colombia</span>
+                <span class="ch-chip">Canal Institucional</span>
+                <span class="ch-chip">Radio Nacional</span>
+                <span class="ch-chip">Radiónica</span>
+                <span class="ch-chip">Radiónica +</span>
+              </div>
+            </div>
+
+            <details class="adv">
+              <summary>Personalizar fuente o módulos</summary>
+              <div class="section">
+                <label class="field-label" for="preset">Tipo de fuente</label>
+                <select id="preset">
+                  <option value="public_co">RTVC — Radio, TV y Memoria de Colombia (Todo incluido)</option>
+                  <option value="demo_cc">Catálogo Libre (Creative Commons)</option>
+                  <option value="drupal_vod">Otro servidor CMS compatible</option>
+                  <option value="json_catalog">Catálogo JSON personalizado</option>
+                  <option value="m3u">Lista M3U / IPTV personalizada</option>
+                </select>
+              </div>
+
+              <div class="section" id="url-section">
+                <label class="field-label" for="source-url">URL de la fuente (HTTPS)</label>
+                <input id="source-url" type="url" placeholder="https://cms.rtvcplay.co" value="https://cms.rtvcplay.co" />
+              </div>
+
+              <div class="section">
+                <label class="field-label" for="addon-name">Nombre visible en Open RTV Colombia</label>
+                <input id="addon-name" type="text" placeholder="Ej. RTVC Medios Públicos" value="RTVC Medios Públicos" />
+              </div>
+
+              <div class="section">
+                <label class="field-label">Módulos habilitados</label>
+                <div class="modules">
+                  <label class="mod-pill"><input type="checkbox" id="m-movies" checked /> Películas y Docs</label>
+                  <label class="mod-pill"><input type="checkbox" id="m-series" checked /> Series</label>
+                  <label class="mod-pill"><input type="checkbox" id="m-live" checked /> TV y Radio en Vivo</label>
+                  <label class="mod-pill"><input type="checkbox" id="m-podcast" checked /> Pódcast</label>
+                  <label class="mod-pill"><input type="checkbox" id="m-kids" checked /> Infantil</label>
+                </div>
+              </div>
+
+              <div id="preview-link" class="link-box"></div>
+            </details>
+
+            <div id="toast" class="toast"></div>
+
+            <div class="notice">
+              Al instalar un complemento declaras tener autorización legal para reproducir el contenido de la fuente seleccionada. Open RTV Colombia es solo un reproductor independiente y no aloja archivos multimedia.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download / Deploy -->
+    <section id="descargar" class="block">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Para desarrolladores</div>
+          <h2>Despliega cualquier cliente en minutos</h2>
+          <p>Todo el código, workflows de CI y migraciones SQL están disponibles en el monorepo.</p>
+        </div>
+        <div class="grid-3">
+          <article class="feature-card">
+            <div class="icon-badge">📦</div>
+            <h3>Android &amp; Android TV</h3>
+            <p>Genera APKs firmados con R8 o App Bundles (.aab) para Google Play.</p>
+            <div class="code-line">./build-apk.sh all</div>
+            <div class="chip-row"><a class="mini-chip" href="https://github.com/hefesoftsas/openrtv-colombia#readme" target="_blank" rel="noopener">Ver guía →</a></div>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">🚀</div>
+            <h3>Web &amp; Escritorio</h3>
+            <p>Compila la PWA con Bun o descarga instaladores de macOS, Windows y Linux desde GitHub Actions.</p>
+            <div class="code-line">cd web &amp;&amp; bun run build &amp;&amp; bun run start</div>
+            <div class="chip-row"><a class="mini-chip" href="https://github.com/hefesoftsas/openrtv-colombia/actions" target="_blank" rel="noopener">Ver artefactos →</a></div>
+          </article>
+          <article class="feature-card">
+            <div class="icon-badge">🗄️</div>
+            <h3>Backend Supabase</h3>
+            <p>Habilita rankings Top 10, reacciones, comentarios en hilos y verificación ALTCHA con 6 migraciones SQL.</p>
+            <div class="code-line">supabase db push</div>
+            <div class="chip-row"><a class="mini-chip" href="https://github.com/hefesoftsas/openrtv-colombia/blob/main/supabase/README.md" target="_blank" rel="noopener">Guía Supabase →</a></div>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer>
+    <div class="container foot-inner">
+      <div>
+        <strong style="color:#fff;">Open RTV Colombia</strong> · Licencia <strong>Apache 2.0</strong> con atribución obligatoria.<br />
+        Autor original: <strong>Jose Douglas Ramirez (chibchombiano26)</strong> · Repositorio: <a href="https://github.com/hefesoftsas/openrtv-colombia" target="_blank" rel="noopener">hefesoftsas/openrtv-colombia</a>.
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/hefesoftsas/openrtv-colombia/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>
+        <a href="https://github.com/hefesoftsas/openrtv-colombia/blob/main/NOTICE" target="_blank" rel="noopener">NOTICE</a>
+        <a href="https://github.com/hefesoftsas/openrtv-colombia/blob/main/supabase/README.md" target="_blank" rel="noopener">Supabase</a>
+        <a href="#configurador">Configurador</a>
+      </div>
+    </div>
+  </footer>
 
   <script>
     const presetEl = document.getElementById("preset");
@@ -367,8 +967,9 @@
     const toastEl = document.getElementById("toast");
 
     const params = new URLSearchParams(window.location.search || "");
+    const targetParam = params.get("target");
     const isTvUa = /android.*(tv|aft|bravia|shield|mibox|chromecast|leanback)/i.test(navigator.userAgent || "");
-    let selectedTarget = params.get("target") === "tv" || (params.get("target") !== "mobile" && isTvUa) ? "tv" : "mobile";
+    let selectedTarget = targetParam === "tv" || (targetParam !== "mobile" && isTvUa) ? "tv" : "mobile";
 
     function resolveManifestUrl() {
       try {
@@ -466,14 +1067,9 @@
       previewEl.textContent = lastSchemeLink;
     }
 
-    targetMobileBtn.addEventListener("click", () => {
-      selectedTarget = "mobile";
-      refresh();
-    });
-    targetTvBtn.addEventListener("click", () => {
-      selectedTarget = "tv";
-      refresh();
-    });
+    targetMobileBtn.addEventListener("click", () => { selectedTarget = "mobile"; refresh(); });
+    targetTvBtn.addEventListener("click", () => { selectedTarget = "tv"; refresh(); });
+
     copyManifestBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(DEFAULT_MANIFEST_URL);
@@ -521,6 +1117,13 @@
     });
 
     refresh();
+
+    // Auto-scroll to configurator when opened directly from the Android / Android TV app wizard
+    if (targetParam === "mobile" || targetParam === "tv") {
+      requestAnimationFrame(() => {
+        document.getElementById("configurador")?.scrollIntoView({ behavior: "auto", block: "start" });
+      });
+    }
   </script>
 </body>
 </html>

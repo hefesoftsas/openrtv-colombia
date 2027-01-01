@@ -10,10 +10,10 @@ CMD="${1:-phone}"
 
 case "$CMD" in
   phone)
-    AVD="RTVCPlay_Phone"
+    AVD="${OPENRTV_AVD_PHONE:-OpenRTV_Phone}"
     ;;
   tablet)
-    AVD="RTVCPlay_Tablet"
+    AVD="${OPENRTV_AVD_TABLET:-OpenRTV_Tablet}"
     ;;
   stop)
     for dev in $(adb devices | awk '/emulator-[0-9]+[[:space:]]+device/{print $1}'); do

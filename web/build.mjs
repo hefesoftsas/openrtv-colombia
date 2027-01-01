@@ -36,17 +36,7 @@ async function bundle(file, source, format = "iife") {
   });
   if (!result.success) throw new AggregateError(result.logs, "No se pudo compilar " + file);
   const artifact = result.outputs[0];
-  const bytes = file === "app.js" ? Buffer.from(webBrand(await artifact.text())) : Buffer.from(await artifact.arrayBuffer());
-  await emit(file, bytes);
-}
-
-function webBrand(source) {
-  return source
-    .replaceAll(/(?:\/)?assets\/(?:openrtv-icon\.svg|andesplay-icon\.svg|memoriaplay-icon\.svg|rtvcplay-icon\.png)/g, "/assets/rtvcplay-icon.png")
-    .replaceAll(/Open RTV Colombia|AndesPlay|MemoriaPlay/g, "RTVCPlay")
-    .replaceAll(/ANDESPLAY|MEMORIAPLAY/g, "RTVCPLAY")
-    .replaceAll('>Open<span class="brand-name-light">RTV', '>RTVC<span class="brand-name-light">Play')
-    .replaceAll(/>(?:Andes|Memoria)<span/g, ">RTVC<span");
+  await emit(file, Buffer.from(await artifact.arrayBuffer()));
 }
 
 const from = (file) => readFile(join(root, file));
@@ -63,8 +53,8 @@ await Promise.all([
   from("node_modules/altcha/dist/altcha.js").then((bytes) => emit("altcha.js", bytes)),
   from("node_modules/hls.js/LICENSE").then((bytes) => emit("licenses/hls.js.txt", bytes, false)),
   from("node_modules/altcha/LICENSE.txt").then((bytes) => emit("licenses/altcha.txt", bytes, false)),
-  ...["manifest.webmanifest", "icons/rtvcplay-192.png", "icons/rtvcplay-512.png", "service-worker.js"].map(async (file) =>
+  ...["manifest.webmanifest", "icons/openrtv-192.png", "icons/openrtv-512.png", "service-worker.js"].map(async (file) =>
     emit(file, await from(file), false)),
-  from(mobile + "/index.html").then((bytes) => emit("index.html", Buffer.from(webBrand(bytes.toString())), false)),
-  from("icons/rtvcplay-192.png").then((bytes) => emit("assets/rtvcplay-icon.png", bytes, false))
+  from(mobile + "/index.html").then((bytes) => emit("index.html", bytes, false)),
+  from(core + "/assets/openrtv-icon.svg").then((bytes) => emit("assets/openrtv-icon.svg", bytes, false))
 ]);

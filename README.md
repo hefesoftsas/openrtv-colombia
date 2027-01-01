@@ -133,8 +133,8 @@ bun run build --bundles deb,appimage
 Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
 - **DMG Intel desde Apple Silicon:** instala el target Rust `x86_64-apple-darwin` y ejecuta `RTVC_DESKTOP_TARGET=x86_64-apple-darwin bun run build --bundles app,dmg --target x86_64-apple-darwin`.
 - **Firma local rápida en macOS:** `APPLE_SIGNING_IDENTITY=- bun run build --bundles app,dmg`.
-- **Compilación automática en la nube:** el workflow **Compilar RTVCPlay Desktop** ([`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)) genera los instaladores de macOS, Windows y Linux y los publica como artefactos descargables.
-- **Comunidad con Supabase:** copia [`desktop/community.env.example`](desktop/community.env.example) como `community.env` en `co.rtvcplay.desktop` (ver [`desktop/README.md`](desktop/README.md)).
+- **Compilación automática en la nube:** el workflow **Compilar Open RTV Colombia Desktop** ([`.github/workflows/desktop.yml`](.github/workflows/desktop.yml)) genera los instaladores de macOS, Windows y Linux y los publica como artefactos descargables.
+- **Comunidad con Supabase:** copia [`desktop/community.env.example`](desktop/community.env.example) como `community.env` en `com.openrtv.colombia.desktop` (ver [`desktop/README.md`](desktop/README.md)).
 
 ---
 
@@ -174,6 +174,7 @@ Plantilla completa en [`.env.example`](.env.example):
 | `RTVC_SUPABASE_PUBLISHABLE_KEY` | Android, Web, Desktop | Clave pública moderna (`sb_publishable_...`). Nunca usar `service_role` |
 | `OPENRTV_ADDON_PORTAL_URL` | Android (`:mobile`, `:tv`) | URL HTTPS del portal configurador externo |
 | `RTVC_KEYSTORE_PATH` / `RTVC_KEYSTORE_PASS` / `RTVC_KEY_ALIAS` / `RTVC_KEY_PASS` | Android (`:mobile`, `:tv`) | Alternativa por entorno a `keystore.properties` |
+| `OPENRTV_WEB_CMS_URL` / `OPENRTV_WEB_HLS_TEMPLATE` / `OPENRTV_WEB_ARTWORK_ORIGIN` / `OPENRTV_WEB_PROVIDER_NAME` | Web | Catálogo CMS opcional en servidor (si se omite, no hay URL preconfigurada) |
 | `RTVC_WEB_HOST` / `PORT` | Web | Interfaz y puerto del servidor Node.js (por defecto `127.0.0.1:4173`) |
 | `RTVC_WEB_PUBLIC_ORIGIN` | Web | Origen HTTPS público (activa canonical URLs, `robots.txt` y `sitemap.xml`) |
 | `RTVC_WEB_TLS_CERT` / `RTVC_WEB_TLS_KEY` | Web | Certificado y clave privada opcionales para HTTP/2 + TLS directo |

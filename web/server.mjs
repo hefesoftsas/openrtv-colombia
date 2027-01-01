@@ -15,12 +15,12 @@ try {
 
 const types = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png',
-  txt: 'text/plain', webmanifest: 'application/manifest+json'
+  svg: 'image/svg+xml', txt: 'text/plain', webmanifest: 'application/manifest+json'
 };
 const compressedFiles = ['/styles.css', '/app.js', '/hls.light.min.js', '/altcha.js'];
 const publicFiles = [
-  '/assets/rtvcplay-icon.png', '/manifest.webmanifest',
-  '/icons/rtvcplay-192.png', '/icons/rtvcplay-512.png',
+  '/assets/openrtv-icon.svg', '/manifest.webmanifest',
+  '/icons/openrtv-192.png', '/icons/openrtv-512.png',
   '/licenses/hls.js.txt', '/licenses/altcha.txt'
 ];
 const brotli = promisify(brotliCompress);
@@ -60,25 +60,25 @@ const page = (await builtFile('index.html')).toString()
   .replace('<link rel="stylesheet" href="styles.css" />', () =>
     '<!-- featured-preload --><style>' + assets.get('/styles.css').raw.toString().replaceAll('</style', '<\\/style') + '</style>')
   .replace('</head>', [
-    '  <meta name="theme-color" content="#09121d" />',
+    '  <meta name="theme-color" content="#131313" />',
     '  <meta name="apple-mobile-web-app-capable" content="yes" />',
     '  <link rel="manifest" href="/manifest.webmanifest" />',
-    '  <link rel="apple-touch-icon" href="/icons/rtvcplay-192.png" />',
-    '  <link rel="icon" href="/assets/rtvcplay-icon.png" />',
+    '  <link rel="apple-touch-icon" href="/icons/openrtv-192.png" />',
+    '  <link rel="icon" type="image/svg+xml" href="/assets/openrtv-icon.svg" />',
     '</head>'
   ].join('\n'))
   .replace('<div class="rail-footer">', '<div class="rail-footer">' +
-    '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar RTVCPlay</button>')
+    '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar Open RTV Colombia</button>')
   .replace('<div class="topbar-actions">', '<div class="topbar-actions">' +
-    '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar RTVCPlay" title="Instalar RTVCPlay">↓</button>')
+    '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar Open RTV Colombia" title="Instalar Open RTV Colombia">↓</button>')
   .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, [
     '  <script defer src="/config.js"></script>',
     '  <script defer src="' + versioned('/app.js') + '"></script>'
   ].join('\n'));
 
 const shellFiles = [
-  '/', versioned('/app.js'), '/assets/rtvcplay-icon.png',
-  '/manifest.webmanifest', '/icons/rtvcplay-192.png'
+  '/', versioned('/app.js'), '/assets/openrtv-icon.svg',
+  '/manifest.webmanifest', '/icons/openrtv-192.png'
 ];
 const serviceWorker = await prepare((await builtFile('service-worker.js')).toString().replace(
   '/* __RTVC_SHELL__ */ { version: "dev", files: [] }',
@@ -124,12 +124,18 @@ if ((publicKey || supabaseUrl) &&
   throw new Error('Configura una URL de Supabase y su clave publicable.');
 }
 const desktop = process.env.RTVC_WEB_DESKTOP === '1';
+const webCmsUrl = (process.env.OPENRTV_WEB_CMS_URL || '').replace(/\/+$/, '');
+const webHlsTemplate = process.env.OPENRTV_WEB_HLS_TEMPLATE || '';
+const webProviderName = process.env.OPENRTV_WEB_PROVIDER_NAME || 'Catálogo Web';
 const config = {
-  desktop, home: '/api/catalog/home',
-  provider: {
-    id: 'rtvcplay-web', type: 'drupal_vod', name: 'RTVCPlay', baseUrl: 'https://cms.rtvcplay.co',
-    baseUrlHls: 'https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8'
-  },
+  desktop,
+  ...(webCmsUrl ? {
+    home: '/api/catalog/home',
+    provider: {
+      id: 'openrtv-web', type: 'drupal_vod', name: webProviderName, baseUrl: webCmsUrl,
+      ...(webHlsTemplate ? { baseUrlHls: webHlsTemplate } : {})
+    }
+  } : {}),
   supabaseUrl: supabaseUrl.replace(/\/$/, ''), publicKey,
   hls: versioned('/hls.light.min.js'), altcha: versioned('/altcha.js')
 };
@@ -141,14 +147,14 @@ if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.username
     publicOrigin.pathname !== '/' || publicOrigin.search || publicOrigin.hash)) {
   throw new Error('RTVC_WEB_PUBLIC_ORIGIN debe ser el origen HTTPS del dominio público.');
 }
-const homeTitle = 'RTVCPlay | Películas, series y documentales colombianos';
-const homeDescription = 'Explora películas, series, documentales, pódcast y canales en vivo del catálogo de RTVCPlay.';
+const homeTitle = 'Open RTV Colombia | Películas, series y documentales';
+const homeDescription = 'Reproductor abierto para películas, series, documentales, pódcast y canales en vivo con complementos configurables.';
 const xml = (value) => escapeHtml(value).replaceAll('&#39;', '&apos;');
 const snapshots = new WeakMap();
 const homePages = new WeakMap();
 
 function metaHtml(entry) {
-  const title = entry ? entry.title + ' | RTVCPlay' : homeTitle;
+  const title = entry ? entry.title + ' | Open RTV Colombia' : homeTitle;
   const description = (entry?.description || homeDescription).slice(0, 180);
   const canonical = publicOrigin ? new URL(entry ? '/titulo/' + entry.id : '/', publicOrigin).href : '';
   const info = [
@@ -164,7 +170,7 @@ function metaHtml(entry) {
     '<meta property="og:url" content="' + escapeHtml(canonical) + '">'
   );
   if (canonical && !entry) info.push('<script type="application/ld+json">' +
-    JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'RTVCPlay', url: canonical }) +
+    JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Open RTV Colombia', url: canonical }) +
     '</script>');
   return { title, tags: info.join('\n') };
 }
@@ -174,12 +180,12 @@ function catalogLinks(snapshot) {
   const links = [...snapshot.items.values()].slice(0, 16).map((item) =>
     '<li><a href="/titulo/' + item.id + '">' + escapeHtml(item.title) + '</a></li>'
   );
-  return '<section class="page-shell"><h2>Del catálogo de RTVCPlay</h2><ul class="web-catalog-links">' + links.join('') + '</ul></section>';
+  return '<section class="page-shell"><h2>Del catálogo</h2><ul class="web-catalog-links">' + links.join('') + '</ul></section>';
 }
 
 function homeMarkup(snapshot) {
   const entry = snapshot?.featured;
-  if (!entry?.title) return '<section class="page-shell"><h1>RTVCPlay</h1><p>' + homeDescription + '</p></section>';
+  if (!entry?.title) return '<section class="page-shell"><h1>Open RTV Colombia</h1><p>' + homeDescription + '</p></section>';
   const desktopImage = snapshot.artwork[entry.image] || entry.image;
   const mobileImage = snapshot.artwork[entry.mobile] || entry.mobile;
   const picture = desktopImage ? '<picture>' +
@@ -212,7 +218,7 @@ function renderDocument(entry, snapshot, errorMessage) {
     '</h1><a href="/">Volver al catálogo</a></section>' : entry ?
     '<article class="page-shell web-title-summary"><h1>' + escapeHtml(entry.title) + '</h1>' +
     (entry.description ? '<p>' + escapeHtml(entry.description) + '</p>' : '') +
-    '<a href="/">Explorar el catálogo de RTVCPlay</a></article>' : homeMarkup(snapshot);
+    '<a href="/">Explorar el catálogo de Open RTV Colombia</a></article>' : homeMarkup(snapshot);
   const html = page
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
     .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
@@ -234,7 +240,7 @@ async function readUpstream(url, maxBytes) {
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(4000),
-    headers: { 'User-Agent': 'RTVCPlay Web (catalog metadata)' }
+    headers: { 'User-Agent': 'Open RTV Colombia Web (catalog metadata)' }
   });
   if (!response.ok) throw new Error('Fuente no disponible');
   let size = 0;
@@ -276,7 +282,7 @@ async function handleRequest(req, res) {
     res.end(req.method === 'HEAD' ? undefined : content);
   };
   if (desktop && (req.headers.host !== '127.0.0.1:42317' || req.headers['sec-fetch-site'] === 'cross-site')) {
-    return send(403, 'text/plain', 'Acceso reservado a RTVCPlay Desktop');
+    return send(403, 'text/plain', 'Acceso reservado a Open RTV Colombia Desktop');
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
   let url;
@@ -356,7 +362,7 @@ async function handleRequest(req, res) {
 const certFile = process.env.RTVC_WEB_TLS_CERT;
 const keyFile = process.env.RTVC_WEB_TLS_KEY;
 if (Boolean(certFile) !== Boolean(keyFile)) {
-  throw new Error('Configura ambos archivos TLS para servir RTVCPlay por HTTPS.');
+  throw new Error('Configura ambos archivos TLS para servir Open RTV Colombia por HTTPS.');
 }
 
 const tls = certFile && {
@@ -369,4 +375,4 @@ const host = process.env.RTVC_WEB_HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
 const scheme = tls ? 'https://' : 'http://';
 void catalog.refresh();
-server.listen(port, host, () => console.log('RTVCPlay Web · ' + scheme + host + ':' + server.address().port));
+server.listen(port, host, () => console.log('Open RTV Colombia Web · ' + scheme + host + ':' + server.address().port));

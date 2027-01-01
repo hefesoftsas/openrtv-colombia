@@ -20,7 +20,7 @@ if (!hostBun || !bunPlatform || !bunArch) throw new Error("Plataforma de escrito
 
 const binDir = resolve(root, "src-tauri/binaries");
 await mkdir(binDir, { recursive: true });
-const output = resolve(binDir, "rtvcplay-server-" + arch + "-" + rustPlatform + (bunPlatform === "windows" ? ".exe" : ""));
+const output = resolve(binDir, "openrtv-server-" + arch + "-" + rustPlatform + (bunPlatform === "windows" ? ".exe" : ""));
 for (const args of [
   ["run", "build"],
   ["build", "--compile", "--format=esm", "--minify", "--env=disable",

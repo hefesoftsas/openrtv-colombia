@@ -1,9 +1,8 @@
 const { version, files } = /* __RTVC_SHELL__ */ { version: "dev", files: [] };
-const prefix = "rtvcplay-shell-";
+const prefix = "openrtv-shell-";
 const cacheName = prefix + version;
 const assets = new Set(files);
-const artworkOrigin = "https://rtvcplay-v2.s3-accelerate.amazonaws.com";
-const artworkCache = "rtvcplay-catalog-art";
+const artworkCache = "openrtv-catalog-art";
 const artworkLimit = 40;
 
 async function loadArtwork(request) {
@@ -48,7 +47,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   const featured = url.origin === self.location.origin && /^\/artwork\/[0-9a-f]{20}$/.test(url.pathname);
-  if (request.destination === "image" && (featured || (url.origin === artworkOrigin && request.mode === "cors"))) {
+  if (request.destination === "image" && featured) {
     const artwork = loadArtwork(request);
     event.respondWith(artwork.then(({ response }) => response, () => fetch(request).catch(() => Response.error())));
     event.waitUntil(artwork.then(({ write }) => write, () => {}));
@@ -60,7 +59,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request).catch(async () => (await caches.match("/", { cacheName })) || Response.error()));
   } else if (url.pathname === "/config.js") {
     event.respondWith(fetch(request).catch(() => new Response(
-      'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true,provider:{id:"rtvcplay-web",type:"drupal_vod",name:"RTVCPlay",baseUrl:"https://cms.rtvcplay.co"}};',
+      'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true};',
       { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } }
     )));
   } else if (assets.has(url.pathname + url.search)) {

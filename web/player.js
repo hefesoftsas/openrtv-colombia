@@ -8,7 +8,7 @@
   dialog.innerHTML = `
     <header class="web-watch-header">
       <button type="button" class="web-quiet" data-close autofocus>← Volver</button>
-      <img src="/assets/rtvcplay-icon.png" alt="" width="32" height="32">
+      <img src="/assets/openrtv-icon.svg" alt="" width="32" height="32">
     </header>
     <div class="web-watch-grid">
       <main class="web-screen">

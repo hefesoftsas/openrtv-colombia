@@ -1,4 +1,4 @@
-name: Compilar RTVCPlay Desktop
+name: Compilar Open RTV Colombia Desktop
 
 on:
   workflow_dispatch:
@@ -52,7 +52,7 @@ jobs:
         run: bun run build --bundles ${{ matrix.bundles }}
       - uses: actions/upload-artifact@v4
         with:
-          name: RTVCPlay-${{ matrix.artifact }}
+          name: OpenRTVColombia-${{ matrix.artifact }}
           path: |
             desktop/src-tauri/target/release/bundle/**/*.dmg
             desktop/src-tauri/target/release/bundle/**/*.exe

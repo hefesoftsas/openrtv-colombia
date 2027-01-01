@@ -19,7 +19,7 @@ import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 
 /**
- * Native hardware-accelerated Netflix-style launch splash animation for RTVCPlay.
+ * Native hardware-accelerated Netflix-style launch splash animation for Open RTV Colombia.
  * Runs immediately from frame 0 while the WebView boots and fades smoothly into the Home screen.
  */
 public class LaunchSplashView extends View {

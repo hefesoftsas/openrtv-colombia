@@ -1,4 +1,4 @@
-# RTVCPlay Web
+# Open RTV Colombia Web
 
 Desde la raíz del repositorio, con Bun 1.5 o posterior y Node.js 22 o posterior:
 
@@ -11,7 +11,7 @@ bun run start
 
 Abre http://127.0.0.1:4173. Bun genera la compilación en `web/build/` con JavaScript y CSS minificados y variantes Brotli y gzip. Node sirve esa compilación por HTTP/2 cuando hay TLS. Repite `bun run build` después de editar los archivos web. El servidor reutiliza el catálogo y las fichas de la aplicación móvil. El reproductor usa HLS nativo si está disponible y HLS.js en otros navegadores compatibles.
 
-Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `RTVC_SUPABASE_URL` y `RTVC_SUPABASE_PUBLISHABLE_KEY` (consulta la [guía completa de Supabase](../supabase/README.md)). La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
+Para habilitar un catálogo CMS opcional en servidor, configura `OPENRTV_WEB_CMS_URL`, `OPENRTV_WEB_HLS_TEMPLATE`, `OPENRTV_WEB_ARTWORK_ORIGIN` y `OPENRTV_WEB_PROVIDER_NAME` en `web/.env`. Para habilitar comentarios, reacciones y rankings, copia `web/.env.example` a `web/.env` y configura `RTVC_SUPABASE_URL` y `RTVC_SUPABASE_PUBLISHABLE_KEY` (consulta la [guía completa de Supabase](../supabase/README.md)). La clave publicable se entrega al navegador. El servidor no necesita una clave secreta ni la contraseña de la base de datos.
 
 Para servirlo en otro equipo, configura `RTVC_WEB_HOST` y `PORT` y termina TLS en el proxy de tu entorno o configura `RTVC_WEB_TLS_CERT` y `RTVC_WEB_TLS_KEY` con las rutas del certificado y la clave del servidor. Las reacciones de la comunidad y la publicación requieren HTTPS o una dirección de bucle local, además de almacenamiento local habilitado. Mi Lista y el progreso se guardan en el navegador. El voto comunitario del navegador y el del televisor usan identificadores independientes.
 
@@ -19,9 +19,7 @@ ALTCHA valida cada comentario y respuesta en Supabase. Aplica las migraciones de
 
 ## Red interna en macOS
 
-Para este despliegue, `local.rtvcplay.web` inicia Node al entrar en la sesión de macOS. El servicio usa la copia de ejecución en `~/Library/Application Support/RTVCPlay` y lee `web/.env.lan` desde ese directorio. Para actualizar, copia la nueva compilación `web/build/` y `web/server.mjs` a ese directorio y reinicia el servicio. El proceso se enlaza a la interfaz de la red local. La dirección y el nombre `.local` deben coincidir con los nombres del certificado. Si cambia la dirección IP del equipo, actualiza la configuración y emite un certificado para la nueva dirección.
-
-Instala `web/.lan/rtvcplay-ca.cer` como autoridad de confianza en los dispositivos autorizados de la red antes de abrir el enlace HTTPS. Conserva las claves privadas en la máquina que aloja la aplicación. Los comentarios y reacciones usan Supabase y el catálogo y la reproducción usan los servicios de RTVC, por lo que los dispositivos necesitan conexión a Internet.
+Para un despliegue interno en macOS, inicia Node con `web/.env.lan`, copiando `web/build/` y `web/server.mjs` al directorio de servicio y reiniciando el proceso. Conserva las claves privadas en la máquina que aloja la aplicación. Los comentarios y reacciones usan Supabase y la reproducción usa las fuentes configuradas, por lo que los dispositivos necesitan conexión a Internet.
 
 ## Controles por pantalla
 
@@ -48,7 +46,7 @@ Lighthouse en la red interna registró 91–93 en rendimiento móvil y 99 en esc
 
 ## Instalar como PWA
 
-Abre la web por HTTPS con el certificado de la red local ya confiable. Usa **Instalar RTVCPlay** cuando el navegador lo ofrezca. En iPhone o iPad, abre la página en Safari y usa **Compartir → Añadir a pantalla de inicio**.
+Abre la web por HTTPS con el certificado de la red local ya confiable. Usa **Instalar Open RTV Colombia** cuando el navegador lo ofrezca. En iPhone o iPad, abre la página en Safari y usa **Compartir → Añadir a pantalla de inicio**.
 
 Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente y una selección de portadas consultadas. Mi Lista sigue disponible sin conexión. La reproducción, la búsqueda en el catálogo remoto y la comunidad necesitan conexión.
 

@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Interactive dark-themed ALTCHA Proof-of-Work verification widget.
- * Matches RTVCPlay's palette with zero external dependencies and crisp drawn vector icons.
+ * Matches Open RTV Colombia's palette with zero external dependencies and crisp drawn vector icons.
  */
 public final class AltchaWidgetView extends LinearLayout {
 
