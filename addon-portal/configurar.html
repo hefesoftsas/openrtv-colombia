@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Configurar fuente — Open RTV Colombia</title>
+  <meta name="description" content="Configura tu fuente o complemento en Open RTV Colombia para Android y Android TV." />
+  <meta name="theme-color" content="#08090C" />
+  <link rel="icon" type="image/svg+xml" href="assets/openrtv-icon.svg" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08090C;
+      --surface: #12141A;
+      --surface-2: #191C24;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-hover: rgba(255, 255, 255, 0.18);
+      --text: #F4F6FA;
+      --muted: #8E98AB;
+      --subtle: #646E82;
+      --blue: #009BDB;
+      --cyan: #22D3EE;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(ellipse 65% 45% at 50% 0%, rgba(0, 155, 219, 0.12), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; }
+
+    .header {
+      height: 60px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+    .brand img { width: 24px; height: 24px; }
+    .back { font-size: 13px; color: var(--muted); transition: color 0.15s ease; }
+    .back:hover { color: var(--text); }
+
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 20px 48px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 24px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 30px 70px rgba(0, 0, 0, 0.55);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .card-top img { width: 38px; height: 38px; }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      margin: 0 0 20px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .seg-btn {
+      height: 36px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg-btn.active {
+      background: var(--surface-2);
+      color: #FFFFFF;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .btn-primary {
+      width: 100%;
+      height: 46px;
+      border: 0;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #0AA6E6 0%, #0088C2 100%);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(0, 155, 219, 0.25);
+      transition: filter 0.15s ease, transform 0.12s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-primary:active { transform: scale(0.985); }
+
+    .secondary {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .link {
+      color: var(--cyan);
+      background: none;
+      border: 0;
+      padding: 0;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    .summary {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .summary strong { color: var(--text); font-weight: 500; }
+
+    .tv-box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .tv-row { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+    .mono {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .btn-sm {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    details.adv {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    details.adv summary {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.adv summary::-webkit-details-marker { display: none; }
+    details.adv summary::after { content: "+"; font-size: 15px; color: var(--subtle); }
+    details.adv[open] summary::after { content: "−"; }
+    details.adv summary:hover { color: var(--text); }
+    .field { margin-top: 12px; }
+    .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="url"], input[type="text"] {
+      width: 100%;
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    select:focus, input:focus { border-color: var(--blue); }
+    .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .mod-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .mod-item input { accent-color: var(--blue); margin: 0; }
+    .raw-uri {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--subtle);
+      word-break: break-all;
+      max-height: 60px;
+      overflow-y: auto;
+    }
+    .toast { margin-top: 10px; font-size: 12px; color: var(--cyan); min-height: 16px; }
+    .legal { margin: 12px 0 0; font-size: 11.5px; color: var(--subtle); line-height: 1.45; }
+
+    footer {
+      padding: 18px 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      font-size: 12px;
+      color: var(--subtle);
+    }
+    footer a:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <a class="brand" href="./">
+      <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" />
+      <span>Open RTV Colombia</span>
+    </a>
+    <a class="back" href="./">Inicio</a>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="card-top">
+        <img src="assets/openrtv-icon.svg" alt="" />
+        <h1>Configurar fuente</h1>
+      </div>
+      <p class="sub">Activa el catálogo bajo demanda, pódcast, infantil y los cinco canales en vivo en un solo toque.</p>
+
+      <div class="segmented" role="tablist" aria-label="Dispositivo">
+        <button id="target-mobile" class="seg-btn active" type="button" role="tab" aria-selected="true">Android</button>
+        <button id="target-tv" class="seg-btn" type="button" role="tab" aria-selected="false">Android TV</button>
+      </div>
+
+      <a id="install-btn" class="btn-primary" href="#">Configurar en Open RTV Colombia</a>
+
+      <div class="secondary">
+        <a id="fallback-link" class="link" href="#">Abrir enlace directo</a>
+        <button id="copy-btn" class="link" type="button">Copiar enlace</button>
+      </div>
+
+      <div id="tv-hint" class="tv-box" style="display:none">
+        También puedes pegar esta URL en <strong>Google TV Remote</strong> o usar <em>Auto-configurar</em> en la app:
+        <div class="tv-row">
+          <span id="manifest-url-text" class="mono"></span>
+          <button id="copy-manifest-btn" class="btn-sm" type="button">Copiar</button>
+        </div>
+      </div>
+
+      <div id="channels-preview" class="summary">
+        <strong>Incluye:</strong> Señal Colombia, Canal Institucional, Radio Nacional, Radiónica y Radiónica +.
+      </div>
+
+      <details class="adv">
+        <summary>Personalizar fuente o módulos</summary>
+        <div class="field">
+          <label for="preset">Tipo de fuente</label>
+          <select id="preset">
+            <option value="public_co">RTVC — Medios Públicos de Colombia</option>
+            <option value="demo_cc">Catálogo libre (Creative Commons)</option>
+            <option value="drupal_vod">Servidor CMS compatible</option>
+            <option value="json_catalog">Catálogo JSON personalizado</option>
+            <option value="m3u">Lista M3U / IPTV personalizada</option>
+          </select>
+        </div>
+        <div class="field" id="url-section">
+          <label for="source-url">URL HTTPS de la fuente</label>
+          <input id="source-url" type="url" placeholder="https://cms.rtvcplay.co" value="https://cms.rtvcplay.co" />
+        </div>
+        <div class="field">
+          <label for="addon-name">Nombre visible</label>
+          <input id="addon-name" type="text" placeholder="Nombre del complemento" value="RTVC Medios Públicos" />
+        </div>
+        <div class="field">
+          <label>Módulos</label>
+          <div class="mod-grid">
+            <label class="mod-item"><input type="checkbox" id="m-movies" checked /> Películas y docs</label>
+            <label class="mod-item"><input type="checkbox" id="m-series" checked /> Series</label>
+            <label class="mod-item"><input type="checkbox" id="m-live" checked /> En vivo</label>
+            <label class="mod-item"><input type="checkbox" id="m-podcast" checked /> Pódcast</label>
+            <label class="mod-item"><input type="checkbox" id="m-kids" checked /> Infantil</label>
+          </div>
+        </div>
+        <div id="preview-link" class="raw-uri"></div>
+      </details>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <p class="legal">
+        Al instalar declaras contar con autorización para reproducir el contenido de la fuente elegida. Open RTV Colombia no aloja archivos multimedia.
+      </p>
+    </div>
+  </main>
+
+  <footer>
+    <a href="./">Inicio</a>
+    <a href="privacidad.html">Privacidad</a>
+    <a href="https://github.com/hefesoftsas/openrtv-colombia" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <script>
+    const presetEl = document.getElementById("preset");
+    const urlSection = document.getElementById("url-section");
+    const urlEl = document.getElementById("source-url");
+    const nameEl = document.getElementById("addon-name");
+    const installBtn = document.getElementById("install-btn");
+    const fallbackLink = document.getElementById("fallback-link");
+    const copyBtn = document.getElementById("copy-btn");
+    const targetMobileBtn = document.getElementById("target-mobile");
+    const targetTvBtn = document.getElementById("target-tv");
+    const tvHintEl = document.getElementById("tv-hint");
+    const manifestUrlText = document.getElementById("manifest-url-text");
+    const copyManifestBtn = document.getElementById("copy-manifest-btn");
+    const previewEl = document.getElementById("preview-link");
+    const channelsPreview = document.getElementById("channels-preview");
+    const toastEl = document.getElementById("toast");
+
+    const params = new URLSearchParams(window.location.search || "");
+    const targetParam = params.get("target");
+    const ua = navigator.userAgent || "";
+    const isTvUa = /android.*(tv|aft|bravia|shield|mibox|chromecast|leanback)/i.test(ua);
+    const isAndroid = /android/i.test(ua);
+    let selectedTarget = targetParam === "tv" || (targetParam !== "mobile" && isTvUa) ? "tv" : "mobile";
+
+    function resolveManifestUrl() {
+      try { return new URL("manifests/medios-publicos-co.json", window.location.href).href; }
+      catch (_) { return "manifests/medios-publicos-co.json"; }
+    }
+    const DEFAULT_MANIFEST_URL = resolveManifestUrl();
+    manifestUrlText.textContent = DEFAULT_MANIFEST_URL;
+
+    const PUBLIC_CO_HLS = "https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8";
+    const PUBLIC_CO_LIVE_TERMS = [68, 73, 70, 71];
+    const PUBLIC_CO_EXTRA_LIVE = [
+      {
+        id: "radio-nacional",
+        name: "Radio Nacional de Colombia",
+        type: "RADIO EN VIVO",
+        mediaType: "audio",
+        streamUrl: "https://geostreaming.rtvc.gov.co/Radio_Radionacional/Radionacional.stream/playlist.m3u8",
+        tagline: "Noticias, música colombiana y regiones desde 1940.",
+        coverUrl: "https://rtvcplay-v2.s3-accelerate.amazonaws.com/s3fs-public/styles/cover_chapter/public/field/cover_bg/streaming/Radio-Nacional-En-Vivo_0.jpg"
+      }
+    ];
+
+    let lastSchemeLink = "";
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { toastEl.textContent = ""; }, 2600);
+    }
+
+    function base64UrlEncode(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function buildConfig() {
+      const preset = presetEl.value;
+      const providerType = preset === "public_co" ? "drupal_vod" : preset;
+      const modules = {
+        movies: document.getElementById("m-movies").checked,
+        series: document.getElementById("m-series").checked,
+        live: document.getElementById("m-live").checked,
+        podcast: document.getElementById("m-podcast").checked,
+        kids: document.getElementById("m-kids").checked
+      };
+      const cfg = {
+        manifestVersion: 1,
+        version: "1.1.0",
+        providerType,
+        name: nameEl.value.trim() || "Complemento",
+        description: providerType === "demo_cc"
+          ? "Obras libres bajo licencia Creative Commons."
+          : "Radio, TV en vivo y catálogo bajo demanda configurado por el usuario.",
+        modules
+      };
+      if (preset === "public_co") {
+        cfg.baseUrl = (urlEl.value.trim() || "https://cms.rtvcplay.co").replace(/\/+$/, "");
+        cfg.baseUrlHls = PUBLIC_CO_HLS;
+        if (modules.live) {
+          cfg.liveTermIds = PUBLIC_CO_LIVE_TERMS;
+          cfg.extraLive = PUBLIC_CO_EXTRA_LIVE;
+        }
+      } else if (providerType === "drupal_vod") {
+        cfg.baseUrl = urlEl.value.trim().replace(/\/+$/, "");
+      } else if (providerType === "json_catalog" || providerType === "m3u") {
+        cfg.url = urlEl.value.trim();
+      }
+      return cfg;
+    }
+
+    function refresh() {
+      const preset = presetEl.value;
+      const liveEnabled = document.getElementById("m-live").checked;
+      urlSection.style.display = preset === "demo_cc" ? "none" : "block";
+      channelsPreview.style.display = (preset === "public_co" && liveEnabled) ? "block" : "none";
+
+      const cfg = buildConfig();
+      const encoded = encodeURIComponent(base64UrlEncode(JSON.stringify(cfg)));
+      lastSchemeLink = "openrtv://install?config=" + encoded;
+
+      const isTv = selectedTarget === "tv";
+      targetMobileBtn.classList.toggle("active", !isTv);
+      targetMobileBtn.setAttribute("aria-selected", String(!isTv));
+      targetTvBtn.classList.toggle("active", isTv);
+      targetTvBtn.setAttribute("aria-selected", String(isTv));
+      tvHintEl.style.display = (isTv && preset === "public_co") ? "block" : "none";
+
+      const pkg = isTv ? "com.openrtv.colombia.tv" : "com.openrtv.colombia.mobile";
+      const intentUri = "intent://install?config=" + encoded + "#Intent;scheme=openrtv;package=" + pkg + ";end";
+
+      installBtn.textContent = isTv
+        ? "Configurar en Open RTV Colombia TV"
+        : "Configurar en Open RTV Colombia";
+      installBtn.href = (isAndroid || targetParam === "mobile" || targetParam === "tv") ? intentUri : lastSchemeLink;
+      fallbackLink.href = lastSchemeLink;
+      previewEl.textContent = lastSchemeLink;
+    }
+
+    targetMobileBtn.addEventListener("click", () => { selectedTarget = "mobile"; refresh(); });
+    targetTvBtn.addEventListener("click", () => { selectedTarget = "tv"; refresh(); });
+
+    copyManifestBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(DEFAULT_MANIFEST_URL);
+        showToast("URL del manifiesto copiada.");
+      } catch (_) {
+        showToast("Copia la URL manualmente.");
+      }
+    });
+
+    presetEl.addEventListener("change", () => {
+      const v = presetEl.value;
+      if (v === "public_co") { urlEl.value = "https://cms.rtvcplay.co"; nameEl.value = "RTVC Medios Públicos"; }
+      else if (v === "demo_cc") { nameEl.value = "Catálogo libre (Creative Commons)"; }
+      else if (v === "drupal_vod") { urlEl.value = ""; nameEl.value = "Servidor CMS"; }
+      else if (v === "json_catalog") { urlEl.value = ""; nameEl.value = "Catálogo JSON"; }
+      else if (v === "m3u") { urlEl.value = ""; nameEl.value = "Lista M3U"; }
+      refresh();
+    });
+
+    ["input", "change"].forEach((ev) => {
+      urlEl.addEventListener(ev, refresh);
+      nameEl.addEventListener(ev, refresh);
+      document.querySelectorAll(".mod-item input").forEach((c) => c.addEventListener(ev, refresh));
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(lastSchemeLink);
+        showToast("Enlace openrtv:// copiado.");
+      } catch (_) {
+        showToast("Copia el enlace desde Personalizar fuente.");
+      }
+    });
+
+    refresh();
+  </script>
+</body>
+</html>
