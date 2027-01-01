@@ -14,7 +14,12 @@
     expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
     collapse: '<path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/>',
     next: '<path fill="currentColor" stroke="none" d="m5 5 11 7-11 7z"/><path d="M19 6v12"/>',
-    captions: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10a2.2 2.2 0 1 0 0 4m7-4a2.2 2.2 0 1 0 0 4"/>'
+    captions: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10a2.2 2.2 0 1 0 0 4m7-4a2.2 2.2 0 1 0 0 4"/>',
+    discussion: '<path d="M20 15a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8m-8 4h5"/>',
+    episodes: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 3h10m-7 8 5 2.5-5 2.5z"/>',
+    options: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/>',
+    cast: '<path d="M3 8V5h18v14h-6M3 12a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3m-3 0h.01"/>'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]}</svg>`;
   const control = (button, name, label) => {
@@ -90,12 +95,18 @@
             </div>
           </div>
         </section>
-        <div class="web-watch-info">
-          <div class="web-watch-tools">
-            <button type="button" class="web-quiet" data-episode-menu aria-expanded="false" aria-controls="web-episodes" hidden>Capítulos</button>
-            <button type="button" class="web-quiet" data-comments aria-expanded="false" aria-controls="web-discussion">Comentarios</button>
-          </div>
+        <div class="web-watch-info" role="group" aria-label="Acciones del video">
+          <button type="button" class="web-action" data-comments aria-expanded="false" aria-controls="web-discussion">${icon("discussion")} Comentarios</button>
+          <button type="button" class="web-action" data-episode-menu aria-expanded="false" aria-controls="web-episodes" hidden>${icon("episodes")} Capítulos</button>
+          <details class="web-extra-tools">
+            <summary class="web-action" aria-label="Más opciones" title="Más opciones">${icon("options")}</summary>
+            <div class="web-option-list">
+              <button type="button" data-floating hidden>${icon("pip")} Ventana flotante</button>
+              <button type="button" data-remote hidden>${icon("cast")} Enviar a TV</button>
+            </div>
+          </details>
         </div>
+        <p class="web-device-status" role="status"></p>
         <section id="web-episodes" class="web-episodes" aria-labelledby="web-episodes-title" hidden>
           <div class="web-panel-header">
             <h2 id="web-episodes-title">Capítulos</h2>
@@ -104,21 +115,18 @@
           <label class="web-select" data-season>Temporada <select></select></label>
           <ul class="web-episode-list"></ul>
         </section>
-        <details class="web-extra-tools">
-          <summary>Más controles</summary>
-          <div class="web-watch-tools">
-            <button type="button" class="web-quiet" data-floating hidden>Ventana flotante</button>
-            <button type="button" class="web-quiet" data-remote hidden>Enviar a TV</button>
-          </div>
-        </details>
-        <p class="web-device-status" role="status"></p>
-        <details class="web-synopsis"><summary>Descripción</summary><p></p></details>
+        <section class="web-synopsis" aria-labelledby="web-synopsis-title" hidden>
+          <h2 id="web-synopsis-title">Descripción</h2>
+          <p id="web-synopsis-text"></p>
+          <button type="button" class="web-text-button" data-description aria-expanded="false" aria-controls="web-synopsis-text">Ver más</button>
+        </section>
         <details class="web-cast" hidden>
           <summary>Reparto y dirección</summary>
           <ul></ul>
           <button type="button" class="web-quiet" data-full-info>Ver ficha completa</button>
         </details>
       </main>
+      <div class="web-discussion-shade" aria-hidden="true" hidden></div>
       <aside id="web-discussion" class="web-discussion" aria-label="Comentarios" hidden></aside>
     </div>`;
   document.body.append(dialog);
@@ -142,6 +150,11 @@
   const restart = find("[data-restart]");
   const next = find("[data-next]");
   const synopsis = find(".web-synopsis");
+  const synopsisText = find("#web-synopsis-text");
+  const expandDescription = find("[data-description]");
+  const options = find(".web-extra-tools");
+  const optionsTrigger = options.querySelector("summary");
+  const sheetShade = find(".web-discussion-shade");
   const cast = find(".web-cast");
   const upNext = find(".web-up-next");
   const seekButtons = Array.from(dialog.querySelectorAll("[data-seek]"));
@@ -303,10 +316,19 @@
   }
   function setDiscussionLayout() {
     const sheet = !screen.hidden && !panel.hidden && compactDiscussion.matches;
+    if (sheet && !dialog.classList.contains("discussion-sheet")) dialog.scrollTop = 0;
     dialog.classList.toggle("discussion-sheet", sheet);
+    sheetShade.hidden = !sheet;
     screen.inert = sheet;
     find(".web-watch-header").inert = sheet;
+    updateSheetPosition();
   }
+  function updateSheetPosition() {
+    if (dialog.classList.contains("discussion-sheet")) {
+      panel.style.setProperty("--web-sheet-top", (stage.getBoundingClientRect().bottom + 8) + "px");
+    }
+  }
+  new ResizeObserver(updateSheetPosition).observe(stage);
   compactDiscussion.addEventListener("change", () => {
     setDiscussionLayout();
     if (screen.inert && !panel.contains(document.activeElement)) panel.querySelector("h2")?.focus();
@@ -317,7 +339,7 @@
     dialog.classList.add("with-discussion");
     comments.setAttribute("aria-expanded", "true");
     setDiscussionLayout();
-    community.discussion(panel, title, closeComments);
+    community.discussion(panel, title, closeComments, { showTitle: screen.hidden });
   }
   function openTitleComments(title) {
     openDialog();
@@ -408,8 +430,9 @@
     const text = item.episodeSynopsis || content.synopsis;
     pausePanel.querySelector(".web-pause-description").textContent = text || "";
     synopsis.hidden = !text;
-    synopsis.querySelector("p").textContent = text || "";
-    synopsis.open = false;
+    synopsisText.textContent = text || "";
+    setDescriptionExpanded(false);
+    options.open = false;
     showCast();
     comments.hidden = !canDiscuss();
     restart.hidden = content.isLive;
@@ -726,7 +749,11 @@
   });
   window.addEventListener("pagehide", report);
   dialog.addEventListener("cancel", (event) => {
-    if (trailerReturn) {
+    if (options.open) {
+      event.preventDefault();
+      options.open = false;
+      optionsTrigger.focus();
+    } else if (trailerReturn) {
       event.preventDefault();
       finishTrailer();
     } else if (!episodes.hidden && !screen.hidden) {
@@ -735,6 +762,26 @@
     } else if (!panel.hidden && !screen.hidden) {
       event.preventDefault();
       closeComments();
+    }
+  });
+  sheetShade.onclick = closeComments;
+  const updateDescriptionButton = () => {
+    expandDescription.hidden = !synopsis.classList.contains("expanded") &&
+      synopsisText.scrollHeight <= synopsisText.clientHeight;
+  };
+  function setDescriptionExpanded(expanded) {
+    synopsis.classList.toggle("expanded", expanded);
+    expandDescription.setAttribute("aria-expanded", String(expanded));
+    expandDescription.textContent = expanded ? "Ver menos" : "Ver más";
+    updateDescriptionButton();
+  }
+  new ResizeObserver(updateDescriptionButton).observe(synopsisText);
+  expandDescription.onclick = () => setDescriptionExpanded(!synopsis.classList.contains("expanded"));
+  dialog.addEventListener("click", (event) => {
+    if (!options.open) return;
+    if (!options.contains(event.target) || event.target.closest(".web-option-list button")) {
+      options.open = false;
+      if (options.contains(event.target)) optionsTrigger.focus();
     }
   });
   togglePlay.onclick = () => {

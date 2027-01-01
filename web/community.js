@@ -47,19 +47,25 @@
   };
   const date = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
 
-  function discussion(panel, title, close) {
+  function discussion(panel, title, close, { showTitle = true } = {}) {
     const id = String(title.id);
     const heading = element("h2", "", "Comentarios");
     heading.tabIndex = -1;
-    const back = button("← Volver a comentarios", () => show(null));
+    const back = button("← Todos los comentarios", () => show(null), "web-text-button web-thread-back");
     const context = element("p", "web-thread-title", title.title);
     const status = element("div", "web-comment-status");
     status.setAttribute("role", "status");
     const list = element("div", "web-comment-list");
     const parent = element("div", "web-comment-parent");
-    const more = button("Ver más comentarios", () => load(next));
+    const more = button("Ver más comentarios", () => load(next), "web-action");
     const form = element("form", "web-comment-form");
-    const label = element("label", "", "Escribe un comentario");
+    const compose = button("Añadir un comentario", () => {
+      form.hidden = false;
+      compose.hidden = true;
+      updateComposer();
+      input.focus();
+    }, "web-compose-trigger");
+    const label = element("label", "web-visually-hidden", "Escribe un comentario");
     const input = element("textarea", "");
     input.id = "web-comment-draft";
     input.required = true;
@@ -81,36 +87,50 @@
     submit.type = "submit";
     const formStatus = element("p", "web-comment-status");
     formStatus.setAttribute("role", "status");
-    form.append(label, input, captcha, submit, formStatus);
+    const formActions = element("div", "web-compose-actions");
+    const cancel = button("Cancelar", () => closeComposer(true), "web-text-button");
+    formActions.append(cancel, submit);
+    form.append(label, input, captcha, formActions, formStatus);
+    let requestedVerification = false;
     const loadVerification = () => {
+      requestedVerification = true;
       loadWidget().then(() => {
         if (formStatus.querySelector("[data-retry-verification]")) formStatus.replaceChildren();
       }).catch(() => {
-        const retry = button("Reintentar", loadVerification);
+        requestedVerification = false;
+        if (form.hidden || captcha.hidden) return;
+        const retry = button("Reintentar", loadVerification, "web-text-button");
         retry.dataset.retryVerification = "";
         formStatus.replaceChildren("No se pudo cargar la verificación. ", retry);
       });
     };
-    loadVerification();
-    submit.disabled = true;
+    function updateComposer() {
+      captcha.hidden = !input.value.trim();
+      submit.disabled = posting || !proof || captcha.hidden;
+      if (!form.hidden && !captcha.hidden && !requestedVerification) loadVerification();
+    }
     captcha.addEventListener("statechange", ({ detail }) => {
       proof = undefined;
       if (detail?.state === "verified" && typeof detail.payload === "string") {
         try { proof = JSON.parse(atob(detail.payload)); } catch {}
       }
-      submit.disabled = posting || !proof;
+      updateComposer();
     });
     const resetCaptcha = () => {
       proof = undefined;
       captcha.reset?.();
-      submit.disabled = true;
+      updateComposer();
     };
-    panel.replaceChildren(
-      element("header", "web-panel-header"), context, back, parent, form, status, list, more
-    );
-    const dismiss = button("×", close);
+    const header = element("header", "web-panel-header");
+    const scroll = element("div", "web-discussion-scroll");
+    const editor = element("div", "web-discussion-editor");
+    editor.append(compose, form);
+    context.hidden = !showTitle;
+    scroll.append(context, back, parent, editor, status, list, more);
+    panel.replaceChildren(header, scroll);
+    const dismiss = button("×", close, "web-action web-dismiss");
     dismiss.setAttribute("aria-label", "Cerrar comentarios");
-    panel.firstChild.append(heading, dismiss);
+    header.append(heading, dismiss);
 
     const viewer = marker("discussion:" + id);
     const drafts = new Map();
@@ -118,6 +138,15 @@
     let next;
     let loading;
     let generation = 0;
+
+    function closeComposer(restoreFocus = false) {
+      form.hidden = true;
+      compose.hidden = false;
+      compose.textContent = input.value.trim() ? "Continuar borrador" : thread ? "Añadir una respuesta" : "Añadir un comentario";
+      formStatus.replaceChildren();
+      resetCaptcha();
+      if (restoreFocus) compose.focus();
+    }
 
     function show(comment) {
       generation++;
@@ -130,25 +159,35 @@
       parent.replaceChildren();
       if (thread) parent.append(card(thread, false));
       label.textContent = thread ? "Escribe una respuesta" : "Escribe un comentario";
+      input.placeholder = thread ? "Escribe una respuesta…" : "Escribe un comentario…";
       input.value = drafts.get(thread?.id)?.body || "";
-      formStatus.textContent = "";
-      resetCaptcha();
+      closeComposer();
       list.replaceChildren();
+      scroll.scrollTop = 0;
       heading.focus();
       load(null);
     }
 
     function card(comment, replies) {
       const item = element("article", "web-comment");
+      const avatar = element("span", "web-comment-avatar", comment.mine ? "T" : "E");
+      avatar.setAttribute("aria-hidden", "true");
+      const copy = element("div", "web-comment-copy");
       const author = element("div", "web-comment-meta", comment.mine ? "Tú" : "Espectador");
       const created = new Date(comment.createdAt);
       if (Number.isFinite(created.getTime())) author.append(element("time", "", date.format(created)));
       const body = element("p", "", comment.body);
       const actions = element("div", "web-comment-actions");
-      const like = button("", () => vote("like"));
-      const dislike = button("No me gusta", () => vote("dislike"));
+      const like = button("", () => vote("like"), "web-comment-vote");
+      const dislike = button("", () => vote("dislike"), "web-comment-vote");
+      const thumb = '<path d="M7 10v10m0-10 5-7c1.5 0 2.5 1.5 2 3l-1 4h5a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 16.7 20H4V10z"/>';
+      like.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + thumb + '</svg><span></span>';
+      dislike.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + thumb + '</svg>';
+      dislike.dataset.downvote = "";
+      dislike.setAttribute("aria-label", "No me gusta");
       function paint() {
-        like.textContent = comment.likes ? "Me gusta · " + comment.likes : "Me gusta";
+        like.querySelector("span").textContent = comment.likes || "";
+        like.setAttribute("aria-label", comment.likes ? "Me gusta, " + comment.likes : "Me gusta");
         like.setAttribute("aria-pressed", String(comment.reaction === "like"));
         dislike.setAttribute("aria-pressed", String(comment.reaction === "dislike"));
       }
@@ -168,8 +207,16 @@
       }
       paint();
       actions.append(like, dislike);
-      if (replies) actions.append(button(comment.replies ? "Respuestas · " + comment.replies : "Responder", () => show(comment)));
-      item.append(author, body, actions);
+      if (replies) actions.append(button(
+        comment.replies ? comment.replies + (comment.replies === 1 ? " respuesta" : " respuestas") : "Responder",
+        () => {
+          show(comment);
+          if (!comment.replies) compose.click();
+        },
+        "web-text-button"
+      ));
+      copy.append(author, body, actions);
+      item.append(avatar, copy);
       return item;
     }
 
@@ -200,6 +247,7 @@
 
     input.addEventListener("input", () => {
       drafts.set(thread?.id, { body: input.value, request: crypto.randomUUID() });
+      updateComposer();
     });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -229,7 +277,8 @@
             : "Espera un momento antes de publicar otro comentario.";
           return;
         }
-        formStatus.textContent = "Publicado.";
+        if (!input.value) closeComposer(true);
+        else formStatus.textContent = "Publicado.";
         generation++;
         loading = false;
         await load(null);
@@ -237,7 +286,7 @@
         if (request === generation) formStatus.textContent = "No se pudo publicar. Puedes volver a intentarlo.";
       } finally {
         posting = false;
-        submit.disabled = !proof;
+        updateComposer();
       }
     });
     show(null);
