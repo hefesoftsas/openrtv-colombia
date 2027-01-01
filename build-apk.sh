@@ -78,11 +78,11 @@ copy_and_verify() {
     echo "ERROR: No se generó $out_apk"
     exit 1
   fi
-  cp -f "$out_apk" "$PROJECT_DIR/dist/rtvcplay-${mod}-release.apk"
-  cp -f "$out_apk" "$PROJECT_DIR/dist/rtvcplay-${mod}.apk"
+  cp -f "$out_apk" "$PROJECT_DIR/dist/openrtv-${mod}-release.apk"
+  cp -f "$out_apk" "$PROJECT_DIR/dist/openrtv-${mod}.apk"
   if [ -x "$APKSIGNER" ]; then
-    echo "==> Verificando firma de rtvcplay-${mod}-release.apk..."
-    "$APKSIGNER" verify "$PROJECT_DIR/dist/rtvcplay-${mod}-release.apk"
+    echo "==> Verificando firma de openrtv-${mod}-release.apk..."
+    "$APKSIGNER" verify "$PROJECT_DIR/dist/openrtv-${mod}-release.apk"
   fi
 }
 

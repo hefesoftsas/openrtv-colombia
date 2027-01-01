@@ -41,7 +41,7 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
 
 #### Compilar APK o App Bundle (Google Play)
 ```bash
-# APK release firmado con R8 (se guarda en dist/rtvcplay-mobile-release.apk)
+# APK release firmado con R8 (se guarda en dist/openrtv-mobile-release.apk)
 ./build-apk.sh mobile
 
 # App Bundle (.aab) para Google Play (se guarda en dist/openrtv-mobile-release.aab)
@@ -59,7 +59,7 @@ RTVC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_TU_CLAVE" \
 ```bash
 adb pair IP:PUERTO_EMPAREJAMIENTO CODIGO
 adb connect IP:PUERTO_CONEXION
-adb -s IP:PUERTO_CONEXION install -r dist/rtvcplay-mobile-release.apk
+adb -s IP:PUERTO_CONEXION install -r dist/openrtv-mobile-release.apk
 ```
 
 #### Emuladores Android
@@ -75,7 +75,7 @@ adb -s IP:PUERTO_CONEXION install -r dist/rtvcplay-mobile-release.apk
 
 Usa el mismo `keystore.properties` (o `RTVC_KEYSTORE_*`) de la raíz:
 ```bash
-# APK release para TV (dist/rtvcplay-tv-release.apk)
+# APK release para TV (dist/openrtv-tv-release.apk)
 ./build-apk.sh tv
 
 # App Bundle (.aab) para Google Play TV (dist/openrtv-tv-release.aab)
@@ -88,7 +88,7 @@ Usa el mismo `keystore.properties` (o `RTVC_KEYSTORE_*`) de la raíz:
 Instalar en Android TV por red local:
 ```bash
 adb connect IP_DEL_TV:5555
-adb -s IP_DEL_TV:5555 install -r dist/rtvcplay-tv-release.apk
+adb -s IP_DEL_TV:5555 install -r dist/openrtv-tv-release.apk
 ```
 
 ---

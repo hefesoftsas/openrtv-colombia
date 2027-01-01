@@ -1,4 +1,4 @@
-/* RTVCPlay TV v2.2 — UI + Motor D-Pad + Previews de video en carrusel + Reproducción Nativa */
+/* Open RTV Colombia TV — UI + Motor D-Pad + Previews de video en carrusel + Reproducción Nativa */
 (function () {
   "use strict";
 
@@ -414,7 +414,7 @@
         posterUrl: card.posterUrl || card.backdropUrl || "",
         backdropUrl: card.backdropUrl || card.posterUrl || "",
         previewVideoUrl: card.previewVideoUrl || "",
-        brand: card.brand || "RTVCPlay",
+        brand: card.brand || "Open RTV",
         category: card.category || "",
         mediaType: card.mediaType || "video"
       });
@@ -474,7 +474,7 @@
     callNativePlayer({
       itemId: "trailer:" + detail.id,
       title: `Tráiler — ${detail.title}`,
-      subtitle: detail.brand || "RTVCPlay",
+      subtitle: detail.brand || "Open RTV",
       artworkUrl: detail.backdropUrl || detail.posterUrl || "",
       mediaType: "video",
       isLive: false,
@@ -687,7 +687,7 @@
             posterUrl: ctxCard.posterUrl || ctxCard.backdropUrl || "",
             backdropUrl: ctxCard.backdropUrl || ctxCard.posterUrl || "",
             previewVideoUrl: ctxCard.previewVideoUrl || "",
-            brand: ctxCard.brand || "RTVCPlay",
+            brand: ctxCard.brand || "Open RTV",
             category: ctxCard.category || "",
             mediaType: ctxCard.mediaType || "video"
           }
@@ -717,14 +717,14 @@
     const safeSrc = API.safeMediaUrl(src);
     if (!safeSrc) {
       return `<div class="poster-fallback">
-        <div class="poster-fallback-brand">${esc(brand || "RTVCPlay")}</div>
+        <div class="poster-fallback-brand">${esc(brand || "Open RTV")}</div>
         <div class="poster-fallback-title">${esc(title)}</div>
       </div>`;
     }
     const loadAttr = eager ? "eager" : "lazy";
     return `<img class="${altClass || ""}" src="${esc(safeSrc)}" alt="${esc(title)}" loading="${loadAttr}" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';" />
       <div class="poster-fallback" style="display:none">
-        <div class="poster-fallback-brand">${esc(brand || "RTVCPlay")}</div>
+        <div class="poster-fallback-brand">${esc(brand || "Open RTV")}</div>
         <div class="poster-fallback-title">${esc(title)}</div>
       </div>`;
   }
@@ -767,7 +767,7 @@
   function renderErrorState(msg, retryFn) {
     appContent.innerHTML = `<section class="page-view">
       <div class="empty-state">
-        <h3>Sin conexión con RTVCPlay</h3>
+        <h3>Sin conexión con la fuente</h3>
         <p>${esc(msg || "No se pudo cargar el catálogo. Verifica la red del televisor.")}</p>
         <button type="button" id="retry-load-btn" class="btn btn-crimson" data-focusable="true" data-zone="grid">Reintentar</button>
       </div>
@@ -1033,7 +1033,7 @@
       <div class="hero-scrim-bottom"></div>
       <div class="hero-content">
         <div class="hero-kicker" id="hero-kicker">
-          <span class="kicker-accent" id="hero-brand">${esc(activeHero.brand || "RTVCPlay")}</span>
+          <span class="kicker-accent" id="hero-brand">${esc(activeHero.brand || "Open RTV")}</span>
           <span id="hero-cat">${activeHero.category ? `· ${esc(activeHero.category)}` : ""}</span>
           <span id="hero-preview-pill" class="preview-pill"><span class="preview-pill-dot"></span>AVANCE</span>
         </div>
@@ -1226,7 +1226,7 @@
     const listBtn = hd.listBtn;
     const actionsEl = hd.actionsEl;
 
-    if (brandEl) brandEl.textContent = card.brand || "RTVCPlay";
+    if (brandEl) brandEl.textContent = card.brand || "Open RTV";
     if (catEl) catEl.textContent = card.category ? `· ${card.category}` : "";
     if (titleEl) titleEl.textContent = card.title || "";
     if (ratingEl) {
@@ -1582,8 +1582,8 @@
         </div>`;
     } else if (state.searchLoading) {
       if (heading) heading.textContent = `Buscando "${q}"…`;
-      if (status) status.textContent = "Consultando RTVCPlay";
-      area.innerHTML = `<div class="empty-state"><h3>Buscando "${esc(q)}"…</h3><p>Un momento mientras consultamos el catálogo oficial.</p></div>`;
+      if (status) status.textContent = "Consultando catálogo…";
+      area.innerHTML = `<div class="empty-state"><h3>Buscando "${esc(q)}"…</h3><p>Un momento mientras consultamos la fuente configurada.</p></div>`;
     } else {
       if (heading) heading.textContent = `Sin resultados`;
       if (status) status.textContent = "0 resultados";
@@ -1884,7 +1884,7 @@
           <h2 id="modal-title-heading" class="modal-title">${esc(d.title)}</h2>
           <div class="meta-strip" id="modal-meta-strip">
             <span class="imdb-badge" id="modal-imdb-badge" style="display:none"><span class="imdb-tag">IMDb</span><span id="modal-imdb-val"></span></span>
-            <span class="meta-gold">${esc(d.brand || "RTVCPlay")}</span>
+            <span class="meta-gold">${esc(d.brand || "Open RTV")}</span>
             ${d.category ? `<span>·</span><span>${esc(d.category)}</span>` : ""}
             ${d.rating ? `<span class="rating-box">${esc(d.rating)}</span>` : ""}
             ${d.duration ? `<span>·</span><span>${esc(d.duration)}</span>` : ""}
@@ -1966,7 +1966,7 @@
     bindReactions(d);
     const ts = d.techSheet || {};
     const sources = [{
-      label: "RTVCPlay",
+      label: "Catálogo",
       summary: d.synopsis,
       fields: ts.fields && ts.fields.length ? ts.fields : [
         ["Año", ts.year], ["País", ts.country], ["Duración", ts.runtime], ["Géneros", ts.genres],
@@ -2203,7 +2203,7 @@
     view.topics.setAttribute("aria-label", "Secciones del artículo");
     view.reader.scrollTop = 0;
 
-    const heading = source.label === "RTVCPlay" ? "Sobre este título" : source.artwork ? "Arte de la producción" : source.label;
+    const heading = source.label === "Catálogo" ? "Sobre este título" : source.artwork ? "Arte de la producción" : source.label;
     if (source.artwork) {
       const { backdropUrl, posterUrl } = view.detail;
       view.reader.innerHTML = `<h3>${heading}</h3><div class="title-info-artwork">
@@ -2215,7 +2215,7 @@
         `<p>${esc(name)}<br><span>${esc(url)}</span></p>`).join(""));
     } else {
       const fields = sourceFields(source);
-      if (source.label === "RTVCPlay" && view.detail.seasons.length) {
+      if (source.label === "Catálogo" && view.detail.seasons.length) {
         fields.push(["Temporadas disponibles", view.detail.seasons.length]);
         fields.push(["Capítulos disponibles", view.detail.seasons.reduce((sum, season) => sum + season.episodes.length, 0)]);
       }
