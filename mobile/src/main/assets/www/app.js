@@ -69,6 +69,8 @@
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 4H3v13h5l4 4v-4h9zM7 9h10M7 13h7"/></svg>',
+    external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 5H5v14h14v-8M13 5h6v6m0-6-8 8"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/></svg>',
     sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"/></svg>',
@@ -241,11 +243,11 @@
     if (entry.state === "completed") {
       return { cls: "dl-done", html: labelMode ? `${ICONS.check} Descargado` : ICONS.check, title: "Descargado en la app" };
     }
-    if (entry.state === "failed" || (webDownloads && entry.state === "paused")) {
+    if (entry.state === "failed") {
       return { cls: "dl-paused", html: labelMode ? `${ICONS.refresh} Reintentar` : ICONS.refresh, title: "Reintentar descarga" };
     }
     if (entry.state === "paused") {
-      return { cls: "dl-paused", html: labelMode ? `${ICONS.download} Reanudar` : "II", title: "Reanudar descarga" };
+      return { cls: "dl-paused", html: labelMode ? `${ICONS.download} Reanudar` : ICONS.download, title: "Reanudar descarga" };
     }
     const pct = Number(entry.percent) || 0;
     return { cls: "dl-active", html: labelMode ? `${ICONS.pause} ${pct}%` : `${pct}%`, title: "Pausar descarga" };
@@ -257,9 +259,11 @@
     const mainBtn = detailContent.querySelector("[data-action='dl-main']");
     if (mainBtn) {
       const entry = getDownloadEntry(detail.id, "");
-      const v = dlBtnVisual(entry, true);
-      mainBtn.className = `btn btn-ghost ${v.cls}`;
+      const v = dlBtnVisual(entry, !webDownloads);
+      mainBtn.className = `btn btn-ghost ${webDownloads ? "btn-icon" : ""} ${v.cls}`;
       mainBtn.innerHTML = v.html;
+      mainBtn.setAttribute("aria-label", v.title);
+      mainBtn.title = v.title;
     }
     detailContent.querySelectorAll("[data-action='dl-ep']").forEach((btn) => {
       const entry = getDownloadEntry(detail.id, btn.dataset.epId);
@@ -310,7 +314,7 @@
         openDownloadLimitModal();
         return;
       }
-      showToast(webDownloads ? "Reintentando descarga…" : "Reanudando descarga…");
+      showToast("Reanudando descarga…");
     } else if (entry.state === "completed") {
       bridge.removeDownload(entry.downloadId);
       showToast("Descarga eliminada de la app");
@@ -1626,6 +1630,17 @@
   const downloadSeriesKey = (entry) => webDownloads
     ? JSON.stringify([entry.providerId, entry.itemId]) : String(entry.itemId || entry.title || "serie");
 
+  function downloadThumbnail(source) {
+    const url = webDownloads ? API.safeMediaUrl(source) : source;
+    const optimized = web && webArtwork[url];
+    const local = !optimized && webDownloads?.thumbnail(url);
+    return `<div class="ep-thumb dl-thumb">
+      ${webDownloads ? `<span class="dl-thumb-fallback" aria-hidden="true">${ICONS.play}</span>` : ""}
+      ${url ? `<img src="${esc(optimized || local || url)}" ${local ? `data-original="${esc(url)}"` : ""} alt="" loading="lazy"
+        onerror="if (this.dataset.original) { const original = this.dataset.original; delete this.dataset.original; this.src = original; } else this.remove()" />` : ""}
+    </div>`;
+  }
+
   function buildDownloadSeriesGroups(items) {
     const moviesAndAudio = [];
     const seriesGroups = new Map();
@@ -1680,24 +1695,17 @@
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     const barCls = reached || pct >= 98 ? "full" : (pct >= 80 ? "warn" : "");
     const title = limit > 0 ? `${totalLabel} de ${formatLimitBytes(limit)} usados` : `${totalLabel} usados · Sin límite`;
-    const subParts = [
-      `${itemCount} ${itemCount === 1 ? "elemento" : "elementos"}`,
-      "Solo en Open RTV Colombia"
-    ];
-    if (webDownloads && state.downloads.storageEstimated) subParts.push(`Cuota disponible del navegador: ${formatBytes(free)}`);
+    const subParts = [`${itemCount} ${itemCount === 1 ? "descarga" : "descargas"}`];
+    if (webDownloads && state.downloads.storageEstimated) subParts.push(`${formatBytes(free)} libres en el navegador`);
     else if (free > 0) subParts.push(`Libre: ${formatBytes(free)}`);
     return `<div class="dl-privacy-card">
-      <div class="dl-privacy-top">
-        <div style="min-width:0;flex:1;">
-          <div class="dl-privacy-title">${esc(title)}</div>
-          <div class="dl-privacy-sub">${esc(subParts.join(" · "))}</div>
-        </div>
-        <div class="dl-privacy-actions">
-          <button type="button" class="btn btn-secondary btn-sm dl-limit-btn" data-action="dl-open-limit">${ICONS.sliders} ${esc(limit > 0 ? `Límite: ${formatLimitBytes(limit)}` : "Sin límite")}</button>
-          ${itemCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" data-action="dl-clear-all">Borrar todo</button>` : ""}
-        </div>
-      </div>
+      <div class="dl-privacy-title">${esc(title)}</div>
       ${limit > 0 ? `<div class="dl-quota-bar"><div class="dl-quota-fill ${barCls}" style="width:${Math.max(used > 0 ? 3 : 0, pct)}%"></div></div>` : ""}
+      <div class="dl-privacy-sub">${esc(subParts.join(" · "))}</div>
+      <div class="dl-privacy-actions">
+        <button type="button" class="btn btn-secondary btn-sm dl-limit-btn" data-action="dl-open-limit">${ICONS.sliders} Cambiar límite</button>
+        ${itemCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm btn-icon" data-action="dl-clear-all" aria-label="Borrar todas las descargas" title="Borrar todas las descargas">${ICONS.trash}</button>` : ""}
+      </div>
       ${reached ? `<div class="dl-limit-alert">Límite de almacenamiento alcanzado. Libera espacio o aumenta tu límite.</div>` : ""}
     </div>`;
   }
@@ -1808,7 +1816,7 @@
     const total = formatBytes(state.downloads.totalBytes);
     if (!items.length) {
       state.downloadsSeriesKey = null;
-      appContent.innerHTML = `<div class="page-shell">
+      appContent.innerHTML = `<div class="page-shell dl-page">
         <h1 class="page-title">Descargas</h1>
         ${storageCardHTML(0, total)}
         <div class="state-box">
@@ -1833,31 +1841,31 @@
       const sizeStr = it.bytesDownloaded > 0 ? formatBytes(it.bytesDownloaded) : "";
       let statusLabel = "Listo para ver sin conexión";
       if (it.state === "preparing") statusLabel = "Preparando…";
-      else if (it.state === "queued") statusLabel = state.isOnline ? "En cola…" : "Sin conexión · en espera";
+      else if (it.state === "queued") statusLabel = !state.isOnline ? "Continúa al volver la conexión" : it.error ? "Reintentando automáticamente…" : "En cola…";
       else if (it.state === "downloading") statusLabel = state.isOnline ? `Descargando ${it.percent || 0}%` : "Sin conexión · en espera";
       else if (it.state === "paused") {
         if (it.pausedByLimit) statusLabel = `Pausado · límite alcanzado (${formatLimitBytes(state.downloads.limitBytes)})`;
-        else statusLabel = state.isOnline ? (webDownloads ? "En pausa · toca reintentar" : `Pausado · ${it.percent || 0}%`) : "Sin conexión · espera a conectarte";
+        else statusLabel = state.isOnline ? `En pausa${it.percent ? ` · ${it.percent}%` : ""}` : "En pausa · Sin conexión";
       }
       else if (it.state === "failed") statusLabel = state.isOnline ? (webDownloads && it.error || "Error · toca reintentar") : "Sin conexión · espera a conectarte";
-      const meta = [omitSeason ? "" : it.seasonTitle, sizeStr, statusLabel].filter(Boolean).join(" · ");
+      const alert = webDownloads && it.state === "failed";
+      const meta = [omitSeason ? "" : it.seasonTitle, sizeStr, alert ? "Por reintentar" : statusLabel].filter(Boolean).join(" · ");
       const resumeDisabled = !state.isOnline;
       return `<div class="dl-card">
         <button class="dl-card-main" data-action="play-download" data-dl-id="${esc(it.downloadId)}">
-          <div class="ep-thumb">
-            ${thumbSrc ? `<img src="${esc(thumbSrc)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}
-          </div>
+          ${downloadThumbnail(thumbSrc)}
           <div class="ep-info">
             <div class="ep-title">${esc(title)}</div>
             <div class="dl-meta">${esc(meta)}</div>
-            ${!isDone ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${Math.max(4, it.percent || 0)}%"></div></div>` : ""}
+            ${!isDone && it.percent ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${it.percent}%"></div></div>` : ""}
           </div>
         </button>
         <div class="dl-actions">
           ${isActive ? `<button class="dl-icon-btn" data-action="dl-pause" data-dl-id="${esc(it.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>` : ""}
-          ${isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" || webDownloads ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
+          ${isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
           <button class="dl-icon-btn danger" data-action="dl-remove" data-dl-id="${esc(it.downloadId)}" aria-label="Eliminar">${ICONS.trash}</button>
         </div>
+        ${alert ? `<p class="dl-error">${esc(statusLabel)}</p>` : ""}
       </div>`;
     };
 
@@ -1884,13 +1892,13 @@
           </div>`;
         }).join("");
 
-        appContent.innerHTML = `<div class="page-shell">
+        appContent.innerHTML = `<div class="page-shell dl-page">
           <div class="dl-series-bar">
             <button class="dl-back-btn" data-action="dl-series-back">${ICONS.back} Descargas</button>
             <button class="btn btn-ghost btn-sm" data-action="dl-remove-series" data-series-key="${esc(group.key)}">Borrar serie</button>
           </div>
           <h1 class="page-title">${esc(group.title)}</h1>
-          <p class="page-subtitle">${group.items.length} ${group.items.length === 1 ? "capítulo" : "capítulos"} · ${formatBytes(group.totalBytes)} · Solo dentro de Open RTV Colombia</p>
+          <p class="page-subtitle">${group.items.length} ${group.items.length === 1 ? "capítulo" : "capítulos"}${group.totalBytes ? ` · ${formatBytes(group.totalBytes)}` : ""}</p>
           ${seasonsHTML}
         </div>`;
         if (prevScrollY > 0) window.scrollTo({ top: prevScrollY, behavior: "auto" });
@@ -1903,24 +1911,22 @@
     const seriesHTML = seriesGroups.size ? `<div class="dl-group">
       <h2 class="dl-group-title"><span>Series</span><span class="row-count">${seriesGroups.size}</span></h2>
       <div class="dl-list">${[...seriesGroups.values()].map((g) => {
-        const countLabel = `${g.items.length} ${g.items.length === 1 ? "cap." : "cap."}`;
+        const countLabel = `${g.items.length} ${g.items.length === 1 ? "capítulo" : "capítulos"}`;
         const avgPct = g.items.length ? Math.round(g.pctSum / g.items.length) : 0;
         let status = "Listo sin conexión";
-        if (g.activeCount > 0) status = `Descargando ${avgPct}%`;
-        else if (g.failedCount > 0) status = `${g.failedCount} con error`;
+        if (g.activeCount > 0) status = !state.isOnline ? "En espera de conexión" : avgPct ? `Descargando ${avgPct}%` : "En cola";
+        else if (g.failedCount > 0) status = `${g.failedCount} por reintentar`;
         else if (g.pausedCount > 0) status = `${g.pausedCount} en pausa`;
         else if (g.doneCount < g.items.length) status = `${g.doneCount}/${g.items.length} listos`;
         const meta = [countLabel, g.totalBytes > 0 ? formatBytes(g.totalBytes) : "", status].filter(Boolean).join(" · ");
         return `<button class="dl-series-card" data-action="dl-open-series" data-series-key="${esc(g.key)}">
           <div class="dl-stack-thumb">
-            <div class="ep-thumb">
-              ${g.thumbSrc ? `<img src="${esc(g.thumbSrc)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}
-            </div>
+            ${downloadThumbnail(g.thumbSrc)}
           </div>
           <div class="ep-info">
             <div class="ep-title">${esc(g.title)}</div>
             <div class="dl-meta">${esc(meta)}</div>
-            ${g.activeCount > 0 ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${Math.max(4, avgPct)}%"></div></div>` : ""}
+            ${g.activeCount > 0 && avgPct ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${avgPct}%"></div></div>` : ""}
           </div>
           <span class="dl-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
         </button>`;
@@ -1932,7 +1938,7 @@
       <div class="dl-list">${moviesAndAudio.map((it) => rowHTML(it, false)).join("")}</div>
     </div>` : "";
 
-    appContent.innerHTML = `<div class="page-shell">
+    appContent.innerHTML = `<div class="page-shell dl-page">
       <h1 class="page-title">Descargas</h1>
       ${storageCardHTML(items.length, total)}
       ${seriesHTML}
@@ -1955,7 +1961,7 @@
         showToast("Reintentando descarga…");
       } else if (entry.state === "paused") {
         downloadBridge?.resumeDownload?.(dlId);
-        showToast(webDownloads ? "Reintentando descarga…" : "Reanudando descarga…");
+        showToast("Reanudando descarga…");
       } else {
         showToast(`Descargando (${entry.percent || 0}%). Espera a que termine para ver sin conexión.`);
       }
@@ -2239,7 +2245,7 @@
 
     const isUnitaryDownloadable = Boolean(!detail.seasons?.length && (webDownloads
       ? !detail.isLive && (detail.videoAssetId || detail.streamUrl) : detail.videoAssetId));
-    const mainDlVisual = isUnitaryDownloadable ? dlBtnVisual(getDownloadEntry(detail.id, ""), true) : null;
+    const mainDlVisual = isUnitaryDownloadable ? dlBtnVisual(getDownloadEntry(detail.id, ""), !webDownloads) : null;
 
     detailContent.innerHTML = `
       <div class="modal-hero">
@@ -2254,19 +2260,19 @@
           <button class="btn btn-primary btn-play-main" data-action="detail-play">
             ${ICONS.play} ${saved && !saved.completed && saved.positionMs > 5000 ? `Continuar ${formatMs(saved.positionMs)}` : "Reproducir"}
           </button>
-          ${isUnitaryDownloadable ? `<button class="btn btn-ghost ${mainDlVisual.cls}" data-action="dl-main">${mainDlVisual.html}</button>` : ""}
+          ${isUnitaryDownloadable ? `<button class="btn btn-ghost ${webDownloads ? "btn-icon" : ""} ${mainDlVisual.cls}" data-action="dl-main" aria-label="${esc(mainDlVisual.title)}" title="${esc(mainDlVisual.title)}">${mainDlVisual.html}</button>` : ""}
           ${detail.trailerAssetId ? `<button class="btn btn-secondary" data-action="detail-trailer">Ver tráiler</button>` : ""}
           <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="Mi Lista">
             ${inList ? ICONS.check : ICONS.plus}
           </button>
-          ${!state.kidsMode && window.RTVC_WEB?.canDiscuss(detail.id) ? '<button class="btn btn-ghost" data-action="detail-comments">Comentarios</button>' : ""}
-          <button class="btn btn-ghost btn-icon" data-action="share-title" aria-label="Compartir">
+          ${!state.kidsMode && window.RTVC_WEB?.canDiscuss(detail.id) ? `<button class="btn btn-ghost btn-icon" data-action="detail-comments" aria-label="Comentarios" title="Comentarios">${ICONS.comment}</button>` : ""}
+          <button class="btn btn-ghost btn-icon" data-action="share-title" aria-label="Compartir" title="Compartir">
             ${ICONS.share}
           </button>
         </div>
         <div class="reactions-row">
-          <button class="reaction-btn" data-reaction="like" aria-pressed="false">${ICONS.thumbUp} <span class="reaction-label">Me gusta</span> <span class="reaction-count" hidden></span></button>
-          <button class="reaction-btn" data-reaction="dislike" aria-pressed="false">${ICONS.thumbDown} <span class="reaction-label">No me gusta</span> <span class="reaction-count" hidden></span></button>
+          <button class="reaction-btn" data-reaction="like" aria-pressed="false" aria-label="Me gusta" title="Me gusta">${ICONS.thumbUp} <span class="reaction-label">Me gusta</span> <span class="reaction-count" hidden></span></button>
+          <button class="reaction-btn" data-reaction="dislike" aria-pressed="false" aria-label="No me gusta" title="No me gusta">${ICONS.thumbDown} <span class="reaction-label">No me gusta</span> <span class="reaction-count" hidden></span></button>
           <button class="btn btn-ghost btn-sm" id="btn-more-info" data-action="open-info" hidden>Ver más información</button>
         </div>
         ${detail.synopsis ? `<p class="modal-synopsis${detail.synopsis.length > 260 ? " collapsed" : ""}" id="detail-syn">${esc(detail.synopsis)}</p>` : (loading ? `<p class="modal-synopsis">Cargando detalles…</p>` : "")}
@@ -2372,9 +2378,13 @@
       return `https://www.imdb.com/title/${ext.imdbId}/`;
     }
     if (key.includes("proveedor") || key.includes("andes")) {
+      if (web && web.provider?.id === API.getActiveProvider?.()?.id &&
+          /^[1-9]\d{0,8}$/.test(String(detail?.id))) {
+        return new URL(`/titulo/${detail.id}`, web.backendOrigin || location.origin).href;
+      }
       if (detail?.webUrl && /^https?:\/\//i.test(detail.webUrl)) return detail.webUrl;
       if (detail?.url && /^https?:\/\//i.test(detail.url)) return detail.url;
-      return API.getActiveCmsBaseUrl?.() || "";
+      return web ? "" : API.getActiveCmsBaseUrl?.() || "";
     }
     return "";
   }
@@ -2433,13 +2443,19 @@
       const srcSlot = document.getElementById("detail-sources-slot");
       const renderSourceTabs = () => {
         if (!srcSlot || !sources.length) return;
-        srcSlot.innerHTML = `<div class="source-tabs" role="tablist">${sources.map((s, i) =>
+        const tabs = `<div class="source-tabs" role="tablist">${sources.map((s, i) =>
           `<button class="btn btn-secondary btn-sm" role="tab" aria-selected="${i === 0}" data-src-idx="${i}">${esc(s.label)}</button>`
-        ).join("")}</div><div id="src-panel-body"></div>`;
+        ).join("")}</div>`;
+        srcSlot.innerHTML = (web ? `<div class="source-tabs-bar">${tabs}<div id="source-active-link"></div></div>` : tabs) +
+          '<div id="src-panel-body"></div>';
         const renderPanel = (idx) => {
           const s = sources[idx];
           const fields = (s.fields || []).filter(([, v]) => v);
           const url = resolveSourceUrl(s.label, detail, ext, s);
+          if (web) srcSlot.querySelector("#source-active-link").innerHTML = url
+            ? `<a class="source-ext-btn source-ext-icon" href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+                aria-label="Abrir en ${esc(s.label)}" title="Abrir en ${esc(s.label)}">${ICONS.external}</a>`
+            : "";
           document.getElementById("src-panel-body").innerHTML =
             `${s.summary && idx > 0 ? `<p class="modal-synopsis">${esc(s.summary)}</p>` : ""}
              ${fields.length ? `<dl class="source-fields">${fields.map(([l, v]) => {
@@ -2449,7 +2465,8 @@
                  : esc(str);
                return `<div><dt>${esc(l)}</dt><dd>${valHtml}</dd></div>`;
              }).join("")}</dl>` : ""}
-             ${url ? `<div class="source-link-row"><button class="source-ext-btn" data-action="open-external" data-url="${esc(url)}">Abrir en ${esc(s.label)} ↗</button></div>` : ""}`;
+             ${url && !web ? `<div class="source-link-row"><button class="source-ext-btn" data-action="open-external"
+                  data-url="${esc(url)}">Abrir en ${esc(s.label)} ↗</button></div>` : ""}`;
         };
         renderPanel(0);
         srcSlot.querySelectorAll("[data-src-idx]").forEach((btn) => btn.addEventListener("click", () => {

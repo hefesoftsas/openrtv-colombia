@@ -39,6 +39,48 @@ html:not(.web-voice) [data-action="voice-search"] { display: none !important; }
 .web-news-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .bottom-nav { grid-template-columns: repeat(4, 1fr); }
 .web-downloads-enabled .bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.web-downloads-enabled .dl-privacy-card {
+  gap: 12px;
+  padding: clamp(14px, 3vw, 20px);
+  background: var(--web-panel);
+  border-color: var(--web-border);
+}
+.web-downloads-enabled .dl-privacy-title { font-size: 1rem; margin: 0; }
+.web-downloads-enabled .dl-privacy-sub { color: var(--web-muted); line-height: 1.45; }
+.web-downloads-enabled .dl-privacy-actions { margin-top: 2px; }
+.web-downloads-enabled .dl-privacy-actions .btn { min-height: 44px; }
+.web-downloads-enabled .dl-privacy-actions [data-action="dl-clear-all"] { color: #ffb0be; }
+.web-downloads-enabled .dl-card { flex-wrap: wrap; column-gap: 8px; }
+.web-downloads-enabled .dl-thumb { width: clamp(60px, 19vw, 108px); display: grid; place-items: center; }
+.web-downloads-enabled .dl-thumb img { position: absolute; inset: 0; }
+.dl-thumb-fallback { color: var(--web-muted); line-height: 0; }
+.dl-thumb-fallback svg { width: 20px; height: 20px; }
+.web-downloads-enabled .dl-stack-thumb:has(.dl-thumb:not(:has(img)))::before,
+.web-downloads-enabled .dl-stack-thumb:has(.dl-thumb:not(:has(img)))::after { display: none; }
+.web-downloads-enabled .dl-card .dl-icon-btn { width: 44px; height: 44px; }
+.web-downloads-enabled .dl-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 7px 4px 1px;
+  border-top: 1px solid var(--web-border);
+  color: #ffb5c2;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.source-tabs-bar { display: flex; align-items: flex-start; gap: 10px; }
+.source-ext-icon { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.source-ext-icon svg { width: 19px; height: 19px; }
+@media (max-width: 720px) {
+  .web-offline .dl-page { padding-top: 14px; }
+  #detail-modal .modal-shell { padding-top: 50px; }
+  #detail-close { top: 0; width: 44px; height: 44px; }
+  #detail-content .reaction-label { display: none; }
+  #detail-content .reaction-btn { min-width: 44px; min-height: 44px; padding-inline: 12px; }
+}
+@media (max-width: 360px) {
+  .web-downloads-enabled .bottom-nav .bnav-btn { padding-inline: 0; }
+  .web-downloads-enabled .bottom-nav .bnav-btn > span:last-child { letter-spacing: 0; }
+}
 body.web-dialog-open { overflow: hidden; }
 
 @media (min-width: 1024px) {

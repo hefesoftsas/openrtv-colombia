@@ -1,6 +1,6 @@
 export const limitBytes = 12 * 1024 ** 3;
 export const chunkBytes = 2 * 1024 ** 2;
-export const leaseMs = 90_000;
+export const leaseMs = 30_000;
 
 let opening;
 function database() {
@@ -58,6 +58,7 @@ const allStores = ["downloads", "resources", "chunks", "settings"];
 const prefixRange = (id) => IDBKeyRange.bound([id], [id, []]);
 const owned = (entry, token) => entry?.state === "downloading" && entry.owner === token;
 const activeOwner = (entry) => entry?.state === "downloading" && entry.lease > Date.now();
+const release = { owner: "", lease: 0 };
 
 async function erase(entry, resources, chunks, settings) {
   if (!entry) return;
@@ -68,16 +69,43 @@ async function erase(entry, resources, chunks, settings) {
   settings.put(Math.max(0, used - (entry.bytes || 0)), "used");
 }
 
-export function begin(id, payload, token) {
+async function discardUnfinished(entry, chunks, settings) {
+  if (!entry.writing) return;
+  chunks.delete(IDBKeyRange.bound([entry.downloadId, entry.writing], [entry.downloadId, entry.writing, []]));
+  const bytes = entry.writingBytes || 0;
+  settings.put(Math.max(0, (await read(settings.get("used")) || 0) - bytes), "used");
+  entry.bytes -= bytes;
+  entry.writing = "";
+  entry.writingBytes = 0;
+}
+
+export function enqueueDownload(id, payload) {
+  return transaction(["downloads"], "readwrite", async downloads => {
+    if (await read(downloads.get(id))) return;
+    downloads.add({ ...payload, payload, downloadId: id, streamUrl: "", bytes: 0, state: "queued", percent: 0 });
+  });
+}
+
+export function begin(id, token) {
+  return transaction(["downloads", "chunks", "settings"], "readwrite", async (downloads, chunks, settings) => {
+    const entry = await read(downloads.get(id));
+    if (entry?.state !== "queued" || entry.nextAttempt > Date.now()) return false;
+    await discardUnfinished(entry, chunks, settings);
+    downloads.put({ ...entry, state: "downloading", owner: token, lease: Date.now() + leaseMs, error: "" });
+    return entry.payload;
+  });
+}
+
+export function prepareResources(id, token, plan) {
   return transaction(allStores, "readwrite", async (downloads, resources, chunks, settings) => {
     const entry = await read(downloads.get(id));
-    if (activeOwner(entry) || entry?.state === "completed") return false;
+    if (!owned(entry, token)) throw new DOMException("Descarga detenida.", "AbortError");
+    if (entry.plan === plan) {
+      return new Set((await read(resources.getAllKeys(prefixRange(id)))).map(([, name]) => name));
+    }
     await erase(entry, resources, chunks, settings);
-    downloads.put({
-      ...payload, payload, downloadId: id, artworkUrl: "", streamUrl: "", bytes: 0,
-      state: "downloading", owner: token, lease: Date.now() + leaseMs, percent: 0
-    });
-    return true;
+    downloads.put({ ...entry, plan, bytes: 0, percent: 0, writing: "", writingBytes: 0 });
+    return new Set();
   });
 }
 
@@ -99,7 +127,8 @@ export function writeChunk(id, token, name, index, blob, percent) {
     if (used + blob.size > limit) throw new DOMException("Límite de almacenamiento alcanzado.", "QuotaExceededError");
     chunks.add({ id, name, index, blob });
     settings.put(used + blob.size, "used");
-    downloads.put({ ...entry, bytes: entry.bytes + blob.size, percent: Math.max(entry.percent, percent), lease: Date.now() + leaseMs });
+    downloads.put({ ...entry, bytes: entry.bytes + blob.size, percent: Math.max(entry.percent, percent),
+      writing: name, writingBytes: (entry.writingBytes || 0) + blob.size, lease: Date.now() + leaseMs });
   });
 }
 
@@ -108,6 +137,7 @@ export function saveResource(id, token, name, type, bytes) {
     const entry = await read(downloads.get(id));
     if (!owned(entry, token)) throw new DOMException("Descarga detenida.", "AbortError");
     resources.add({ id, name, type, bytes });
+    downloads.put({ ...entry, writing: "", writingBytes: 0 });
   });
 }
 
@@ -115,8 +145,8 @@ export function complete(id, token, streamUrl) {
   return transaction(["downloads"], "readwrite", async downloads => {
     const entry = await read(downloads.get(id));
     if (!owned(entry, token)) return;
-    downloads.put({ ...entry, streamUrl, assetId: "", baseUrlHls: "", payload: null, state: "completed",
-      owner: "", lease: 0, percent: 100 });
+    downloads.put({ ...entry, streamUrl, artworkUrl: entry.artworkUrl || entry.payload?.artworkUrl,
+      assetId: "", baseUrlHls: "", payload: null, state: "completed", ...release, percent: 100 });
   });
 }
 
@@ -124,19 +154,51 @@ export function stopDownload(id, state, token, error = "") {
   return transaction(allStores, "readwrite", async (downloads, resources, chunks, settings) => {
     const entry = await read(downloads.get(id));
     if (!entry || (token && !owned(entry, token)) || (state && entry.state === "completed")) return;
-    await erase(entry, resources, chunks, settings);
-    if (!state) downloads.delete(id);
-    else downloads.put({ ...entry, state, error, bytes: 0, owner: "", lease: 0, percent: 0 });
+    if (!state || state === "failed") {
+      await erase(entry, resources, chunks, settings);
+      if (!state) downloads.delete(id);
+      else downloads.put({ ...entry, state, error, bytes: 0, ...release, percent: 0, plan: "", writing: "", writingBytes: 0 });
+      return;
+    }
+    await discardUnfinished(entry, chunks, settings);
+    downloads.put({ ...entry, state, error, ...release, nextAttempt: 0 });
+  });
+}
+
+export function retryDownload(id, token, online, error) {
+  return transaction(["downloads", "chunks", "settings"], "readwrite", async (downloads, chunks, settings) => {
+    const entry = await read(downloads.get(id));
+    if (!owned(entry, token)) return;
+    await discardUnfinished(entry, chunks, settings);
+    const attempts = (entry.attempts || 0) + Number(online);
+    downloads.put({ ...entry, ...release, attempts, error,
+      state: attempts >= 3 ? "failed" : "queued", nextAttempt: online ? Date.now() + 2500 * attempts : 0 });
+  });
+}
+
+export function requeue(id) {
+  return transaction(["downloads"], "readwrite", async downloads => {
+    const entry = await read(downloads.get(id));
+    if (entry?.payload && ["paused", "failed"].includes(entry.state)) {
+      downloads.put({ ...entry, state: "queued", error: "", attempts: 0, nextAttempt: 0 });
+    }
   });
 }
 
 export function sweep() {
-  return transaction(allStores, "readwrite", async (downloads, resources, chunks, settings) => {
-    for (const entry of await read(downloads.getAll())) {
-      if (entry.state !== "downloading" || activeOwner(entry)) continue;
-      await erase(entry, resources, chunks, settings);
-      downloads.put({ ...entry, state: "paused", bytes: 0, owner: "", lease: 0, percent: 0 });
+  return transaction(["downloads"], "readwrite", async downloads => {
+    const items = await read(downloads.getAll());
+    for (const entry of items) {
+      const oldNetworkError = entry.state === "failed" && entry.payload && entry.attempts === undefined &&
+        entry.error === "La fuente no permite la descarga directa o no está disponible.";
+      if (oldNetworkError) Object.assign(entry, { state: "queued", error: "", attempts: 0, nextAttempt: 0 });
+      else {
+        if (entry.state !== "downloading" || activeOwner(entry)) continue;
+        Object.assign(entry, { state: "queued", ...release, nextAttempt: 0 });
+      }
+      downloads.put(entry);
     }
+    return items;
   });
 }
 
@@ -161,10 +223,6 @@ export function snapshot() {
     totalBytes: await read(settings.get("used")) || 0,
     limitBytes: await read(settings.get("limit")) || limitBytes
   }));
-}
-
-export function downloadEntry(id) {
-  return transaction(["downloads"], "readonly", downloads => read(downloads.get(id)));
 }
 
 function byteRange(value, size) {

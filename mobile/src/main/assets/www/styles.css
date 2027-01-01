@@ -1452,18 +1452,13 @@ body.is-offline .rail-btn[data-tab="descargas"] {
   border: 1px solid rgba(0, 234, 255, 0.25);
   margin-bottom: 18px;
 }
-.dl-privacy-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 .dl-privacy-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
 .dl-limit-btn svg {
   width: 15px;

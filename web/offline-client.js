@@ -1,5 +1,5 @@
 import {
-  begin, heartbeat, complete, snapshot, sweep, downloadEntry, stopDownload, clearDownloads, setLimit
+  begin, heartbeat, complete, snapshot, sweep, enqueueDownload, stopDownload, retryDownload, requeue, clearDownloads, setLimit
 } from "./offline-store.js";
 import { saveMedia } from "./offline-media.js";
 
@@ -12,9 +12,13 @@ function setupDownloads() {
   const api = window.RTVC_API;
   const provider = () => api.getActiveProvider()?.id || "default";
   const idFor = (providerId, itemId, episodeId) => JSON.stringify([providerId, String(itemId), String(episodeId || "")]);
-  const pending = new Map();
+  const thumbnail = url => url && navigator.serviceWorker.controller
+    ? (config.basePath || "/") + "_offline-art?url=" + encodeURIComponent(url) : "";
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("openrtv-downloads") : null;
-  let queue = Promise.resolve();
+  let running = false;
+  let leaving = false;
+  let active;
+  let next;
   let timer;
   let storageInfo = {};
   let lastPublished = "";
@@ -27,14 +31,8 @@ function setupDownloads() {
       timer = undefined;
       try {
         const data = await snapshot();
-        const items = new Map(data.items.map(entry => [entry.downloadId, entry]));
-        for (const [id, job] of pending) {
-          if (!items.has(id) || (!job.started && ["paused", "failed"].includes(items.get(id).state))) {
-            items.set(id, { ...job.payload, downloadId: id, state: "queued", bytes: 0 });
-          }
-        }
-        data.items = [...items.values()].map(({ payload, owner, lease, ...entry }) =>
-          ({ ...entry, bytesDownloaded: entry.bytes }));
+        data.items = data.items.map(({ payload, owner, lease, plan, writing, ...entry }) =>
+          ({ ...entry, artworkUrl: entry.artworkUrl || payload?.artworkUrl, bytesDownloaded: entry.bytes }));
         if (Number.isFinite(storageInfo.quota) && Number.isFinite(storageInfo.usage)) {
           data.freeDeviceBytes = Math.max(0, storageInfo.quota - storageInfo.usage);
           data.storageEstimated = true;
@@ -62,17 +60,14 @@ function setupDownloads() {
     publish();
   }
 
-  async function refresh() {
-    await sweep().catch(() => {});
-    await updateSpace();
-  }
-
   async function sourceFor(payload) {
     if (payload.streamUrl) return api.safeMediaUrl(payload.streamUrl);
     let asset = payload.assetId;
     if (!asset && payload.videoNodeId) {
-      if (provider() !== payload.providerId) throw new Error("Vuelve a la fuente de este título para descargarlo.");
-      asset = await api.getEpisodeAssetId(payload.videoNodeId);
+      if (provider() !== payload.providerId && !payload.cmsBaseUrl) {
+        throw new Error("Vuelve a la fuente de este título para descargarlo.");
+      }
+      asset = await api.getEpisodeAssetId(payload.videoNodeId, payload.cmsBaseUrl);
     }
     return asset && api.safeMediaUrl(String(payload.baseUrlHls || "").replace("[node:field_asset_id]", encodeURIComponent(asset)));
   }
@@ -95,47 +90,88 @@ function setupDownloads() {
     return hlsReady;
   }
 
-  async function transfer(id, job) {
-    if (pending.get(id) !== job) return;
-    const signal = job.controller.signal;
-    const token = crypto.randomUUID();
-    let ping;
+  async function transfer(id, token, payload) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    active = { id, token, controller };
+    changed();
+    if (payload.artworkUrl) {
+      const url = thumbnail(api.safeMediaUrl(payload.artworkUrl));
+      if (url) new Image().src = url;
+    }
+    const ping = setInterval(() => heartbeat(id, token).then(owns => {
+      if (!owns) controller.abort();
+    }).catch(() => controller.abort()), 8000);
     try {
-      job.started = await begin(id, job.payload, token);
-      if (!job.started) return;
-      changed();
+      const url = await sourceFor(payload);
       signal.throwIfAborted();
-      ping = setInterval(() => heartbeat(id, token).then(active => {
-        if (!active) job.controller.abort();
-      }).catch(() => job.controller.abort()), 20_000);
-      const url = await sourceFor(job.payload);
-      if (!url) throw new Error("Esta fuente no tiene un archivo disponible para descargar.");
+      if (!url) {
+        const error = new Error("La fuente no entregó la dirección para descargar este título.");
+        error.temporary = Boolean(payload.videoNodeId);
+        throw error;
+      }
       const file = await saveMedia({ url, id, token, signal, prepareHls, onProgress: changed });
       signal.throwIfAborted();
       const local = new URL((config.basePath || "/") + "_offline/" + encodeURIComponent(id) + "/" + file, location.origin);
       await complete(id, token, local.href);
     } catch (error) {
-      const message = error.name === "QuotaExceededError"
-        ? "Se alcanzó el límite de descargas o la cuota del navegador. Libera espacio y reintenta."
-        : error instanceof TypeError ? "La fuente no permite la descarga directa o no está disponible." : error.message;
-      await stopDownload(id, signal.aborted ? "paused" : "failed", token, message).catch(() => {});
+      if (!navigator.onLine || error instanceof TypeError || error.name === "TimeoutError" || error.temporary) {
+        const message = error.temporary ? error.message : "No se pudo conectar con la fuente. Puedes reintentar la descarga.";
+        await retryDownload(id, token, navigator.onLine, message).catch(() => {});
+      } else if (!signal.aborted) {
+        const message = error.name === "QuotaExceededError"
+          ? "Se alcanzó el límite de descargas o la cuota del navegador. Libera espacio y reintenta."
+          : error.message;
+        await stopDownload(id, "failed", token, message).catch(() => {});
+      }
     } finally {
       clearInterval(ping);
-      if (pending.get(id) === job) pending.delete(id);
+      active = undefined;
       changed();
       await updateSpace();
     }
   }
 
-  function enqueue(payload) {
-    if (!payload.itemId || payload.isLive) return false;
-    const id = idFor(payload.providerId, payload.itemId, payload.episodeId);
-    if (pending.has(id)) return false;
-    const job = { payload, controller: new AbortController(), started: false };
-    pending.set(id, job);
-    queue = queue.then(() => transfer(id, job)).catch(() => {});
-    publish();
-    return true;
+  function schedule(delay = 0) {
+    clearTimeout(next);
+    next = setTimeout(pump, delay);
+  }
+
+  async function pump() {
+    if (running || leaving || !navigator.onLine) return;
+    running = true;
+    try {
+      while (!leaving && navigator.onLine) {
+        const items = await sweep();
+        publish();
+        const waiting = items.filter(item => item.state === "queued" && item.payload);
+        const job = waiting.find(item => !(item.nextAttempt > Date.now()));
+        if (!job) {
+          const checks = [...waiting.map(item => item.nextAttempt),
+            ...items.filter(item => item.state === "downloading").map(item => item.lease)];
+          if (checks.length) schedule(Math.max(500, Math.min(...checks) - Date.now()));
+          break;
+        }
+        const token = crypto.randomUUID();
+        const payload = await begin(job.downloadId, token);
+        if (payload) await transfer(job.downloadId, token, payload);
+      }
+    } catch {
+      schedule(4000);
+    } finally {
+      running = false;
+    }
+  }
+
+  function enqueue(raw) {
+    const providerId = provider();
+    const cmsBaseUrl = api.getActiveCmsBaseUrl();
+    const values = Array.isArray(raw) ? raw : [raw];
+    const jobs = values.filter(payload => payload?.itemId && !payload.isLive)
+      .map(payload => enqueueDownload(idFor(providerId, payload.itemId, payload.episodeId),
+        { ...payload, providerId, cmsBaseUrl: payload.cmsBaseUrl || cmsBaseUrl }));
+    Promise.all(jobs).then(() => { changed(); schedule(); }).catch(() => {});
+    return jobs.length;
   }
 
   function keepStorage() {
@@ -143,43 +179,55 @@ function setupDownloads() {
   }
 
   function cancel(id, state) {
-    pending.get(id)?.controller.abort();
-    pending.delete(id);
-    stopDownload(id, state).then(changed).then(updateSpace).catch(() => {});
+    stopDownload(id, state).then(() => {
+      if (active?.id === id) active.controller.abort();
+      changed();
+      schedule();
+      return updateSpace();
+    }).catch(() => {});
+  }
+
+  function refresh() {
+    updateSpace();
+    schedule();
+  }
+
+  function returnToQueue() {
+    const job = active;
+    if (!job) return;
+    retryDownload(job.id, job.token, false, "").then(changed).catch(() => {});
+    job.controller.abort();
   }
 
   document.documentElement.classList.add("web-downloads-enabled");
   window.RTVC_OFFLINE = {
     downloadId: (itemId, episodeId) => idFor(provider(), itemId, episodeId),
-    downloadItem(raw) {
-      keepStorage();
-      return enqueue({ ...JSON.parse(raw), providerId: provider() });
-    },
-    downloadBatch(raw) {
-      keepStorage();
-      const providerId = provider();
-      return JSON.parse(raw).filter(payload => enqueue({ ...payload, providerId })).length;
-    },
+    thumbnail,
+    downloadItem(raw) { keepStorage(); return enqueue(JSON.parse(raw)) > 0; },
+    downloadBatch(raw) { keepStorage(); return enqueue(JSON.parse(raw)); },
     pauseDownload: id => cancel(id, "paused"),
     resumeDownload(id) {
       keepStorage();
-      downloadEntry(id).then(entry => {
-        if (entry?.payload && ["paused", "failed"].includes(entry.state)) enqueue(entry.payload);
-      }).catch(() => {});
+      requeue(id).then(() => { changed(); schedule(); }).catch(() => {});
       return true;
     },
     removeDownload: id => cancel(id),
     clearAllDownloads() {
-      for (const job of pending.values()) job.controller.abort();
-      pending.clear();
-      clearDownloads().then(changed).then(updateSpace).catch(() => {});
+      clearDownloads().then(() => {
+        active?.controller.abort();
+        changed();
+        caches.delete("openrtv-download-art").catch(() => {});
+        return updateSpace();
+      }).catch(() => {});
     },
     setDownloadLimitBytes: bytes => setLimit(bytes).then(changed).catch(() => {}),
     refresh
   };
-  channel?.addEventListener("message", publish);
+  channel?.addEventListener("message", () => { publish(); schedule(); });
   window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   window.addEventListener("online", refresh);
-  // Reconcile interrupted transfers even when the page stays open.
-  setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
+  window.addEventListener("offline", returnToQueue);
+  window.addEventListener("pagehide", () => { leaving = true; returnToQueue(); });
+  window.addEventListener("pageshow", () => { leaving = false; refresh(); });
 }

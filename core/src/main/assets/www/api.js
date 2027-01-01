@@ -2476,12 +2476,12 @@
     return mapWithConcurrency(people, 3, (p) => enrichPerson(p.name, p.role));
   }
 
-  async function getEpisodeAssetId(videoNodeId) {
-    const cmsBase = getActiveCmsBaseUrl();
+  async function getEpisodeAssetId(videoNodeId, sourceCms) {
+    const cmsBase = sourceCms || getActiveCmsBaseUrl();
     if (!cmsBase) return "";
     const data = await fetchJson(
       `${cmsBase}/api/v1/node/video/${encodeURIComponent(videoNodeId)}`,
-      cacheKeyForProvider(`vid_${videoNodeId}`)
+      sourceCms ? `vid_${sourceCms}_${videoNodeId}` : cacheKeyForProvider(`vid_${videoNodeId}`)
     );
     const aid = data && data.video && data.video.assetid;
     return aid && String(aid) !== "null" ? String(aid).trim() : "";

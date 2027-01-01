@@ -1,4 +1,4 @@
-import { chunkBytes, saveResource, writeChunk } from "./offline-store.js";
+import { chunkBytes, prepareResources, saveResource, writeChunk } from "./offline-store.js";
 
 const mediaTypes = {
   m3u8: "application/vnd.apple.mpegurl", ts: "video/mp2t", mp4: "video/mp4",
@@ -21,10 +21,35 @@ function mediaUrl(value, base) {
 }
 
 async function fetchMedia(url, signal) {
-  const response = await fetch(url, { signal, credentials: "omit", cache: "no-store" });
-  if (!response.ok || !response.body) throw new Error("La fuente no entregó el archivo de descarga.");
+  const connect = new AbortController();
+  const timeout = setTimeout(() => connect.abort(new DOMException("La fuente tardó en responder.", "TimeoutError")), 45_000);
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.any([signal, connect.signal]), credentials: "omit" });
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!response.ok || !response.body) {
+    const error = new Error("La fuente no entregó el archivo de descarga.");
+    error.temporary = response.status === 408 || response.status === 429 || response.status >= 500;
+    throw error;
+  }
   mediaUrl(response.url);
   return response;
+}
+
+async function readChunk(reader) {
+  let timer;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new DOMException("La descarga se interrumpió.", "TimeoutError")), 45_000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function playlistText(response) {
@@ -34,7 +59,7 @@ async function playlistText(response) {
   let text = "";
   try {
     while (true) {
-      const chunk = await reader.read();
+      const chunk = await readChunk(reader);
       if (chunk.done) return text + decoder.decode();
       bytes += chunk.value.byteLength;
       if (bytes > 2 * 1024 ** 2) throw new Error("El manifiesto de descarga es demasiado grande.");
@@ -152,7 +177,7 @@ async function writeResponse(response, id, token, name, signal, onProgress, comp
   try {
     while (true) {
       signal.throwIfAborted();
-      const { value, done } = await reader.read();
+      const { value, done } = await readChunk(reader);
       if (done) break;
       for (let consumed = 0; consumed < value.length;) {
         const length = Math.min(chunkBytes - offset, value.length - consumed);
@@ -179,14 +204,20 @@ export async function saveMedia({ url, id, token, signal, onProgress, prepareHls
       throw new Error("Este formato no está disponible para descargar.");
     }
     const name = "inicio." + (mediaTypes[ext] ? ext : "bin");
-    await writeResponse(response, id, token, name, signal, onProgress, 0, 1);
+    const saved = await prepareResources(id, token, response.url);
+    if (saved.has(name)) await response.body.cancel();
+    else await writeResponse(response, id, token, name, signal, onProgress, 0, 1);
     return name;
   }
   const tasks = await makePlan(response, signal);
   await prepareHls();
-  let done = 0;
+  const rawPlan = new TextEncoder().encode(JSON.stringify([...tasks]));
+  const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", rawPlan))).join(".");
+  const saved = await prepareResources(id, token, fingerprint);
+  let done = saved.size;
   for (const [name, task] of tasks) {
     signal.throwIfAborted();
+    if (saved.has(name)) continue;
     if (task.url) {
       await writeResponse(await fetchMedia(task.url, signal), id, token, name, signal, onProgress, done, tasks.size);
     } else {

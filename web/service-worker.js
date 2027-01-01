@@ -7,6 +7,31 @@ const cacheName = prefix + version;
 const assets = new Set(files);
 const artworkCache = "openrtv-catalog-art";
 const artworkLimit = 40;
+const downloadArtworkCache = "openrtv-download-art";
+
+async function downloadArtwork(pageUrl) {
+  const source = new URL(pageUrl.searchParams.get("url"));
+  if (source.protocol !== "https:" || source.username || source.password) return Response.error();
+  const cache = await caches.open(downloadArtworkCache);
+  const saved = await cache.match(source);
+  if (saved) return saved;
+  const response = await fetch(source, { credentials: "omit", signal: AbortSignal.timeout(8000) });
+  const type = response.headers.get("Content-Type")?.split(";")[0];
+  const size = Number(response.headers.get("Content-Length"));
+  if (!response.ok || !/^image\/(jpeg|png|avif|webp|gif)$/.test(type) || !size || size > 1_048_576) {
+    await response.body?.cancel();
+    return Response.error();
+  }
+  const blob = await response.blob();
+  if (blob.size > 1_048_576) return Response.error();
+  const picture = new Response(blob, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+  try {
+    await cache.put(source, picture.clone());
+    const entries = await cache.keys();
+    await Promise.all(entries.slice(0, Math.max(0, entries.length - 64)).map(entry => cache.delete(entry)));
+  } catch {}
+  return picture;
+}
 
 async function loadArtwork(request) {
   const cache = await caches.open(artworkCache);
@@ -78,6 +103,11 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (request.method === "GET" && request.destination === "image" && url.origin === self.location.origin &&
+      url.pathname === basePath + "_offline-art" && url.search.length < 2500) {
+    event.respondWith(downloadArtwork(url).catch(() => Response.error()));
+    return;
+  }
   if (url.origin === self.location.origin && url.pathname.startsWith(basePath + "_offline/") &&
       ["GET", "HEAD"].includes(request.method)) {
     event.respondWith((async () => {

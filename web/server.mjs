@@ -117,7 +117,7 @@ const page = (await builtFile('index.html')).toString()
   .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, scripts.join('\n'));
 
 const shellFiles = [
-  '/', versioned('/app.js'), '/assets/openrtv-icon.svg',
+  '/', versioned('/app.js'), '/assets/openrtv-icon.svg', versioned('/assets/openrtv-icon.svg'),
   '/manifest.webmanifest', '/icons/openrtv-192.png'
 ].map(assetPath);
 const serviceWorker = await prepare((await builtFile('service-worker.js')).toString().replace(
