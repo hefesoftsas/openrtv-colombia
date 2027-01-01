@@ -1311,7 +1311,9 @@
       <section id="hero-billboard" class="hero"></section>
       ${continueHTML}
       ${shelves.join("")}
-      ${web?.publicCatalog ? `<p class="web-site-links web-site-footer"><a href="${esc(web.publicCatalog)}">Ver el catálogo de títulos</a></p>` : ""}`;
+      ${web?.publicCatalog ? `<p class="web-site-links web-site-footer"><a href="${esc(web.publicCatalog)}">Ver el catálogo de títulos</a>${
+        web.agentGuide ? ` · <a href="${esc(web.agentGuide)}">Conectar un agente de IA</a>` : ""
+      }</p>` : ""}`;
     renderHero();
     bindHeroSwipe();
     notifyNativeReady();

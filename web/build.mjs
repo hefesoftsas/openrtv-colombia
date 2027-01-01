@@ -46,7 +46,16 @@ const critical = [
 ];
 const imports = (paths) => paths.map((path) => "import " + JSON.stringify(path) + ";").join("\n");
 
+async function bundleMcp() {
+  const result = await Bun.build({
+    entrypoints: [join(root, "mcp-server.mjs")], target: "node", format: "esm", env: "disable"
+  });
+  if (!result.success) throw new AggregateError(result.logs, "No se pudo compilar MCP");
+  await emit("mcp-runtime.mjs", Buffer.from(await result.outputs[0].arrayBuffer()), false);
+}
+
 await Promise.all([
+  bundleMcp(),
   bundle("app.js", imports(critical)),
   bundle("styles.css", [mobile + "/styles.css", "./web.css"].map((file) => '@import "' + file + '";').join("\n")),
   from("node_modules/hls.js/dist/hls.min.js").then((bytes) => emit("hls.light.min.js", bytes)),

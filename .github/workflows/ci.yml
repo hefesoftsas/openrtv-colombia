@@ -29,9 +29,9 @@ jobs:
           bun-version: '1.5.0'
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - name: Verificar el servidor y los recursos PWA
+      - name: Verificar el servidor, los recursos PWA y MCP
         run: |
-          PORT=4173 node server.mjs &
+          OPENRTV_WEB_PUBLIC_ORIGIN=https://127.0.0.1:4173 OPENRTV_WEB_CMS_URL=http://127.0.0.1:9 PORT=4173 node server.mjs &
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           base_url=http://127.0.0.1:4173
@@ -40,6 +40,14 @@ jobs:
           for asset in /assets/openrtv-icon.svg /manifest.webmanifest /service-worker.js /config.js; do
             curl --fail --silent --show-error "$base_url$asset" -o /dev/null
           done
+          curl --fail --silent --show-error "$base_url/.well-known/ai-catalog.json" -o /tmp/openrtv-ai-catalog.json
+          grep -q '/mcp/server-card' /tmp/openrtv-ai-catalog.json
+          curl --fail --silent --show-error "$base_url/mcp" \
+            -H 'Accept: application/json, text/event-stream' \
+            -H 'Content-Type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            -o /tmp/openrtv-mcp-init.txt
+          grep -q 'io.github.hefesoftsas/openrtv-colombia' /tmp/openrtv-mcp-init.txt
   android:
     runs-on: ubuntu-24.04
     steps:

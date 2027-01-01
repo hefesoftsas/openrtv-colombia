@@ -179,6 +179,8 @@ const config = {
 const catalog = createCatalog();
 const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
 const publicOrigin = configuredOrigin ? httpsOrigin(configuredOrigin, 'OPENRTV_WEB_PUBLIC_ORIGIN') : '';
+const mcp = !exportPages && publicOrigin && webCmsUrl
+  ? (await import('./build/mcp-runtime.mjs')).createMcpService(publicOrigin, catalog) : null;
 const configuredLegacyOrigin = publicOrigin && configEnv('WEB_LEGACY_ORIGIN');
 const legacyHost = configuredLegacyOrigin
   ? new URL(httpsOrigin(configuredLegacyOrigin, 'OPENRTV_WEB_LEGACY_ORIGIN')).host : '';
@@ -214,6 +216,10 @@ function metaHtml(entry, directory = false) {
   if (canonical) info.push(
     '<link rel="canonical" href="' + escapeHtml(canonical) + '">',
     '<meta property="og:url" content="' + escapeHtml(canonical) + '">'
+  );
+  if (mcp && path === '/') info.push(
+    '<link rel="alternate" type="text/plain" title="Guía para agentes de IA" href="/llms.txt">',
+    '<link rel="alternate" type="application/mcp-server-card+json" title="Ficha MCP" href="/mcp/server-card">'
   );
   if (googleVerification && path === '/') {
     info.push('<meta name="google-site-verification" content="' + googleVerification + '">');
@@ -255,17 +261,40 @@ function getDirectoryPage(snapshot) {
   if (directoryPages.has(snapshot)) return directoryPages.get(snapshot);
   const { title, tags } = metaHtml(null, true);
   const ordered = [...snapshot.items.values()].sort((first, second) => first.title.localeCompare(second.title, 'es-CO'));
-  const html = '<!doctype html><html lang="es-CO"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title>' +
-    tags + '<link rel="icon" href="/assets/openrtv-icon.svg"><link rel="stylesheet" href="' +
-    versioned('/styles.css') + '"></head><body><main class="web-catalog-directory"><nav aria-label="Navegación">' +
+  const content = '<nav aria-label="Navegación">' +
     '<a href="/">Inicio</a> · <a href="' + downloadPortal + '">Descargas</a></nav>' +
     '<h1>Catálogo de Open RTV Colombia</h1><p>' + directoryDescription + '</p>' +
-    '<ul class="web-catalog-links">' + titleLinks(ordered).join('') + '</ul></main></body></html>';
-  const document = prepare(html, types.html);
+    '<ul class="web-catalog-links">' + titleLinks(ordered).join('') + '</ul>' +
+    (mcp ? '<p class="web-site-links"><a href="/agentes">Conectar un agente de IA</a></p>' : '');
+  const document = renderPublicPage(title, tags, content);
   directoryPages.set(snapshot, document);
   return document;
 }
+
+function renderPublicPage(title, tags, content) {
+  return prepare('<!doctype html><html lang="es-CO"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeHtml(title) + '</title>' +
+    tags + '<link rel="icon" href="/assets/openrtv-icon.svg"><link rel="stylesheet" href="' +
+    versioned('/styles.css') + '"></head><body><main class="web-catalog-directory">' + content + '</main></body></html>',
+    types.html);
+}
+
+const agentGuide = mcp && renderPublicPage('Servidor MCP para agentes | Open RTV Colombia',
+  '<meta name="description" content="Conecta un cliente MCP a Open RTV Colombia para buscar títulos públicos y consultar fichas citables.">' +
+  '<link rel="canonical" href="' + publicOrigin + '/agentes">',
+  '<nav aria-label="Navegación"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a></nav>' +
+  '<h1>Open RTV Colombia para agentes de IA</h1>' +
+  '<p>Conecta tu cliente MCP mediante Streamable HTTP. El catálogo es público y las consultas son de solo lectura.</p>' +
+  '<p>Dirección del servidor: <code>' + mcp.endpoint + '</code></p>' +
+  '<h2>Herramientas disponibles</h2><dl>' +
+  '<dt><code>search</code></dt><dd>Busca títulos por nombre o palabras clave de la sinopsis. ' +
+  'Envía <code>{"query":"Los Puros Criollos"}</code>.</dd>' +
+  '<dt><code>fetch</code></dt><dd>Obtén la sinopsis y el enlace de la ficha. ' +
+  'Envía en <code>id</code> el identificador devuelto por la búsqueda.</dd></dl>' +
+  '<h2>Descubrimiento automático</h2><ul class="web-catalog-links">' +
+  '<li><a href="/.well-known/ai-catalog.json">Catálogo para agentes (JSON)</a></li>' +
+  '<li><a href="/mcp/server-card">Ficha del servidor MCP</a></li>' +
+  '<li><a href="/llms.txt">Guía en texto para agentes</a></li></ul>');
 
 function homeMarkup(snapshot) {
   const entry = snapshot?.featured;
@@ -306,7 +335,10 @@ function renderDocument(entry, snapshot, errorMessage) {
     (publicOrigin ? ' · <a href="/catalogo">Catálogo de Open RTV Colombia</a>' : '') + '</p></article>' : homeMarkup(snapshot);
   const html = page
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
-      inlineJson({ ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '' }) + ';</script>')
+      inlineJson({
+        ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '',
+        agentGuide: mcp ? '/agentes' : ''
+      }) + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
     .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
     .replace('<div id="app-content"></div>', () => '<div id="app-content">' + content + '</div>');
@@ -371,12 +403,21 @@ async function handleRequest(req, res) {
   if (desktop && (req.headers.host !== '127.0.0.1:42317' || req.headers['sec-fetch-site'] === 'cross-site')) {
     return send(403, 'text/plain', 'Acceso reservado a Open RTV Colombia Desktop');
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
   let url;
   try {
     url = new URL(req.url, 'http://localhost');
   } catch {
     return send(400, 'text/plain', 'Solicitud inválida');
+  }
+  if (mcp && url.pathname === '/mcp') return mcp.handle(req, res);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
+  const discovery = mcp?.documents.get(url.pathname);
+  if (discovery) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return send(200, discovery.type, discovery.body, 'public, max-age=3600');
+  }
+  if (agentGuide && url.pathname === '/agentes') {
+    return sendStatic(req, res, await agentGuide, 'public, max-age=300');
   }
   if (allowedOrigin && (url.pathname === '/config.js' || url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/proxy/'))) {
@@ -427,7 +468,8 @@ async function handleRequest(req, res) {
   if (url.pathname === '/sitemap.xml' && publicOrigin) {
     const snapshot = await catalog.refresh();
     if (!snapshot?.items.size) return send(503, 'text/plain', 'Catálogo no disponible', 'no-store');
-    const urls = ['/', '/catalogo', ...[...snapshot.items.keys()].map((id) => '/titulo/' + id)];
+    const urls = ['/', '/catalogo', ...(agentGuide ? ['/agentes'] : []),
+      ...[...snapshot.items.keys()].map((id) => '/titulo/' + id)];
     return send(200, 'application/xml', '<?xml version="1.0" encoding="UTF-8"?>' +
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((path) =>
         '<url><loc>' + xml(new URL(path, publicOrigin).href) + '</loc></url>').join('') + '</urlset>', 'public, max-age=300');

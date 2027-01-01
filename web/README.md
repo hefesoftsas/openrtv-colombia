@@ -81,3 +81,9 @@ Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente 
 El despliegue interno y la app de escritorio indican a los buscadores que no indexen sus páginas. En un despliegue público propio, configura `OPENRTV_WEB_PUBLIC_ORIGIN` con el origen HTTPS del dominio autorizado. Ese modo activa URLs canónicas, `robots.txt`, un índice HTML en `/catalogo` y un sitemap con las fichas conocidas. Las fichas `/titulo/ID` incluyen título y sinopsis desde el servidor. Si la app se sirvió en otro dominio, configura `OPENRTV_WEB_LEGACY_ORIGIN` para redirigir sus páginas y conservar sus rutas de API. Para la copia de Pages, configura también la variable de repositorio `OPENRTV_WEB_PUBLIC_ORIGIN`.
 
 En Search Console, verifica la propiedad de prefijo de URL y envía su `/sitemap.xml` una vez que sea accesible desde Internet. Si el método elegido es la etiqueta HTML, configura en Coolify el valor de su atributo `content` como `OPENRTV_WEB_GOOGLE_VERIFICATION`. Consulta **Rendimiento** para seguir impresiones, clics y posición de las consultas de marca.
+
+## MCP y descubrimiento de agentes
+
+El despliegue público con catálogo CMS publica `/mcp` mediante Streamable HTTP. El SDK se compila con Bun dentro de `build/mcp-runtime.mjs` y Node lo carga al iniciar el servicio. Los clientes pueden llamar a `search` con una consulta y a `fetch` con el identificador de un título. Los resultados citan la ficha pública y el acceso es anónimo y de solo lectura.
+
+El sitio publica la [guía de conexión](https://openrtv.cloud.hefesoft.com/agentes), `/llms.txt`, `/.well-known/ai-catalog.json` y `/mcp/server-card`. La guía está enlazada desde la app, el portal de descargas y el sitemap.
