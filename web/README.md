@@ -90,7 +90,9 @@ El despliegue público con catálogo CMS publica `/mcp` mediante Streamable HTTP
 
 El sitio publica la [guía de conexión](https://openrtv.cloud.hefesoft.com/agentes), `/llms.txt`, `/.well-known/ai-catalog.json` y `/mcp/server-card`. La guía se puede encontrar desde el portal de descargas y el sitemap.
 
-En **Conectar con…**, Claude y ChatGPT reciben por enlace una consulta preparada sobre el catálogo público. La opción Gemini copia la misma consulta antes de abrir el chat para que la pegues. Estos accesos usan la web pública del catálogo y no requieren instalar un conector.
+**Conectar con…** lleva a la ficha oficial de instalación de cada conector publicado. Configura los enlaces con `OPENRTV_WEB_MCP_CLAUDE_LISTING`, `OPENRTV_WEB_MCP_CHATGPT_LISTING` y `OPENRTV_WEB_MCP_GEMINI_LISTING`. Sin enlace oficial, el proveedor aparece como pendiente de publicación. El catálogo es público y el conector usa acceso anónimo.
+
+Para publicar, consulta los [materiales de registro y el borrador para ChatGPT](../integrations/mcp/README.md). Configura `OPENRTV_WEB_OPENAI_APPS_CHALLENGE` y `OPENRTV_WEB_GOOGLE_CONNECTED_APPS_TOKEN` con los valores que entregue cada consola para verificar el dominio de la VPS.
 
 ## Avisos de nuevo contenido
 

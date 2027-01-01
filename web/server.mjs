@@ -185,6 +185,20 @@ const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
 const publicOrigin = configuredOrigin ? httpsOrigin(configuredOrigin, 'OPENRTV_WEB_PUBLIC_ORIGIN') : '';
 const mcp = !exportPages && publicOrigin && webCmsUrl
   ? (await import('./build/mcp-runtime.mjs')).createMcpService(publicOrigin, catalog) : null;
+const assistantListings = mcp ? [
+  ['Claude', 'MCP_CLAUDE_LISTING', /^https:\/\/claude\.ai\/directory\/connectors\/[^/]+\/?$/],
+  ['ChatGPT', 'MCP_CHATGPT_LISTING', /^https:\/\/chatgpt\.com\/(?:plugins\/[^/]+|apps\/[^/]+(?:\/[^/]+)?)\/?$/],
+  ['Gemini', 'MCP_GEMINI_LISTING', /^https:\/\/gemini\.google\.com\/(?!app\/?$)[^/].*$/]
+].map(([name, setting, pattern]) => {
+  const value = configEnv('WEB_' + setting)?.trim();
+  const listing = value && URL.canParse(value) ? new URL(value) : null;
+  const url = listing && !listing.username && !listing.password &&
+    pattern.test(listing.origin + listing.pathname) ? listing.href : '';
+  return { name, url };
+}) : null;
+const openAiChallenge = mcp && configEnv('WEB_OPENAI_APPS_CHALLENGE')?.trim();
+const googleConnectedToken = mcp && configEnv('WEB_GOOGLE_CONNECTED_APPS_TOKEN')?.trim();
+const mcpHost = mcp && new URL(publicOrigin).host;
 const pushDirectory = configEnv('WEB_PUSH_DIRECTORY');
 let notifications;
 if (!exportPages && publicOrigin && webCmsUrl && pushDirectory) {
@@ -307,7 +321,22 @@ const agentGuide = mcp && renderPublicPage('Servidor MCP para agentes | Open RTV
   '<h2>Descubrimiento automático</h2><ul class="web-catalog-links">' +
   '<li><a href="/.well-known/ai-catalog.json">Catálogo para agentes (JSON)</a></li>' +
   '<li><a href="/mcp/server-card">Ficha del servidor MCP</a></li>' +
-  '<li><a href="/llms.txt">Guía en texto para agentes</a></li></ul>');
+  '<li><a href="/llms.txt">Guía en texto para agentes</a></li></ul>' +
+  '<p><a href="/agentes/privacidad">Privacidad del conector</a> · <a href="/agentes/terminos">Términos del conector</a></p>');
+
+const connectorPrivacy = mcp && renderPublicPage('Privacidad del conector | Open RTV Colombia', '',
+  '<nav><a href="/agentes">Conector de Open RTV Colombia</a></nav>' +
+  '<h1>Privacidad del conector</h1>' +
+  '<p>El servidor MCP recibe las palabras que el asistente envía para buscar en el catálogo público o el identificador de la ficha solicitada. Usa esos datos para responder a la consulta y la aplicación del servidor no guarda un historial de búsquedas MCP.</p>' +
+  '<p>El conector no requiere una cuenta de Open RTV Colombia y no tiene acceso a tus descargas, listas, historial de reproducción o comentarios. El proveedor del asistente maneja la conversación y sus ajustes de privacidad.</p>' +
+  '<p>Para reportar un problema, usa el <a href="https://github.com/hefesoftsas/openrtv-colombia/issues">repositorio de Open RTV Colombia</a>.</p>');
+
+const connectorTerms = mcp && renderPublicPage('Términos del conector | Open RTV Colombia', '',
+  '<nav><a href="/agentes">Conector de Open RTV Colombia</a></nav>' +
+  '<h1>Términos del conector</h1>' +
+  '<p>El conector permite buscar títulos en el catálogo público y consultar sus fichas. Las consultas son de solo lectura y devuelven enlaces a Open RTV Colombia.</p>' +
+  '<p>Open RTV Colombia es un reproductor independiente. El conector no aloja ni redistribuye videos. El acceso a los contenidos enlazados está sujeto a las condiciones de sus proveedores.</p>' +
+  '<p>Para reportar un problema, usa el <a href="https://github.com/hefesoftsas/openrtv-colombia/issues">repositorio de Open RTV Colombia</a>.</p>');
 
 function homeMarkup(snapshot) {
   const entry = snapshot?.featured;
@@ -350,7 +379,7 @@ function renderDocument(entry, snapshot, errorMessage) {
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
       inlineJson({
         ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '',
-        assistantCatalog: mcp ? new URL('/catalogo', publicOrigin).href : '',
+        assistantListings,
         offlineDownloads: Boolean(publicOrigin),
         pushPublicKey: notifications?.publicKey
       }) + ';</script>')
@@ -427,6 +456,14 @@ async function handleRequest(req, res) {
   if (mcp && url.pathname === '/mcp') return mcp.handle(req, res);
   if (notifications && url.pathname === '/api/notifications/subscription') return notifications.handle(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
+  if (mcp && (req.headers.host || req.headers[':authority']) === mcpHost) {
+    if (url.pathname === '/.well-known/openai-apps-challenge' && openAiChallenge) {
+      return send(200, 'text/plain', openAiChallenge, 'no-store');
+    }
+    if (url.pathname === '/.well-known/google-connected-apps' && googleConnectedToken) {
+      return send(200, 'application/json', JSON.stringify({ verification_tokens: [googleConnectedToken] }), 'no-store');
+    }
+  }
   const discovery = mcp?.documents.get(url.pathname);
   if (discovery) {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -434,6 +471,12 @@ async function handleRequest(req, res) {
   }
   if (agentGuide && url.pathname === '/agentes') {
     return sendStatic(req, res, await agentGuide, 'public, max-age=300');
+  }
+  if (connectorPrivacy && url.pathname === '/agentes/privacidad') {
+    return sendStatic(req, res, await connectorPrivacy, 'public, max-age=300');
+  }
+  if (connectorTerms && url.pathname === '/agentes/terminos') {
+    return sendStatic(req, res, await connectorTerms, 'public, max-age=300');
   }
   if (allowedOrigin && (url.pathname === '/config.js' || url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/proxy/'))) {

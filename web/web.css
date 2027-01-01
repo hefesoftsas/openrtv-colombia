@@ -600,7 +600,7 @@ a.media-card, .hero-actions a { text-decoration: none; }
   box-shadow: 0 8px 22px #0007;
 }
 .web-assistant-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.web-assistant-links a, .web-assistant-manual a {
+.web-assistant-links a, .web-assistant-links > span {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -610,23 +610,9 @@ a.media-card, .hero-actions a { text-decoration: none; }
   text-decoration: none;
   font-size: .875rem;
 }
-.web-assistant-links a:hover, .web-assistant-manual a:hover { background: #1e3044; }
-.web-assistant-links [data-open-gemini] { flex-direction: column; }
-.web-assistant-links [data-open-gemini] small { color: var(--web-muted); font-size: .65rem; }
-.web-assistant-manual { padding: 8px 4px 0; color: var(--web-muted); font-size: .8125rem; }
-.web-assistant-manual textarea {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  margin-top: 4px;
-  resize: vertical;
-  border: 1px solid var(--web-border);
-  border-radius: 7px;
-  background: var(--web-background);
-  color: var(--web-text);
-  font: inherit;
-}
-.web-assistant-manual a { padding-inline: 8px; }
+.web-assistant-links a:hover { background: #1e3044; }
+.web-assistant-links > span { flex-direction: column; color: var(--web-muted); }
+.web-assistant-links small { font-size: .68rem; }
 @media (max-width: 360px) {
   .web-footer-action { padding-inline: 9px; font-size: .8125rem; }
 }

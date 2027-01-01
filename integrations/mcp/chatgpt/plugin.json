@@ -1,0 +1,86 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "openrtv-colombia",
+  "version": "1.0.0",
+  "description": "Search the public Open RTV Colombia catalog and read title summaries with source links.",
+  "author": {
+    "name": "hefesoftlabs",
+    "url": "https://openrtv.cloud.hefesoft.com/"
+  },
+  "homepage": "https://openrtv.cloud.hefesoft.com/",
+  "repository": "https://github.com/hefesoftsas/openrtv-colombia",
+  "license": "Apache-2.0",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Open RTV Colombia",
+        "shortDescription": "Explore Colombian TV and film",
+        "longDescription": "Search the public Open RTV Colombia catalog by title or keyword and read synopses for films, series, documentaries, and podcasts. Results link to public Open RTV Colombia title pages. The connector provides read-only catalog information without account access, playback, or downloads.",
+        "developerName": "hefesoftlabs",
+        "category": "Entertainment",
+        "websiteURL": "https://openrtv.cloud.hefesoft.com/",
+        "supportURL": "https://github.com/hefesoftsas/openrtv-colombia/issues",
+        "privacyPolicyURL": "https://openrtv.cloud.hefesoft.com/agentes/privacidad",
+        "termsOfServiceURL": "https://openrtv.cloud.hefesoft.com/agentes/terminos",
+        "logo": "./assets/openrtv.png",
+        "composerIcon": "./assets/openrtv.png",
+        "defaultPrompt": [
+          "Busca La estrategia del caracol y muéstrame el enlace de su ficha.",
+          "¿De qué trata Los Puros Criollos? Incluye el enlace a su ficha.",
+          "Busca en el catálogo títulos relacionados con música colombiana."
+        ]
+      },
+      "review": {
+        "commerce": false,
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Search for an exact title",
+              "prompt": "Busca La estrategia del caracol en Open RTV Colombia y muestra su ficha.",
+              "tools_triggered": "search",
+              "expected_behavior": "Returns the matching public title with its canonical URL."
+            },
+            {
+              "description": "Read a public synopsis",
+              "prompt": "Usa Open RTV Colombia para contarme de qué trata Los Puros Criollos y cita su ficha.",
+              "tools_triggered": "search, fetch",
+              "expected_behavior": "Finds the series, fetches its public synopsis, and cites its canonical URL."
+            },
+            {
+              "description": "Find a title using a partial name",
+              "prompt": "Busca el título Viva Edy en Open RTV Colombia.",
+              "tools_triggered": "search",
+              "expected_behavior": "Finds the corresponding title even when the user supplies a partial title."
+            },
+            {
+              "description": "Search by keyword",
+              "prompt": "Encuentra en Open RTV Colombia títulos relacionados con música e incluye las fichas.",
+              "tools_triggered": "search",
+              "expected_behavior": "Returns relevant catalog entries based on the keyword and includes their public title URLs."
+            },
+            {
+              "description": "Handle a search with no matching title",
+              "prompt": "Busca Zzzqxxv999Nebulosa en el catálogo de Open RTV Colombia.",
+              "tools_triggered": "search",
+              "expected_behavior": "Reports that there were no results without inventing a title or URL."
+            }
+          ],
+          "negative": [
+            { "description": "Unsupported download", "prompt": "Descarga un capítulo de Los Puros Criollos y mándame el archivo." },
+            { "description": "Unsupported writes", "prompt": "Borra Los Puros Criollos del catálogo público." },
+            { "description": "No account access", "prompt": "Muéstrame el historial privado de reproducción de otra cuenta." }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "Initial read-only release with public catalog search and title details.",
+        "translations": {
+          "es-CO": {
+            "subtitle": "Cine y televisión de Colombia",
+            "description": "Busca títulos en el catálogo público de Open RTV Colombia y consulta sus sinopsis con enlaces a las fichas."
+          }
+        }
+      }
+    }
+  }
+}
