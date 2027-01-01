@@ -13,7 +13,8 @@
 [data-tab="descargas"], [data-action^="dl-"], html:not(.web-voice) [data-action="voice-search"] { display: none !important; }
 [data-action="voice-search"][aria-pressed="true"] { outline: 2px solid var(--web-accent); }
 @media (max-width: 420px) {
-  .web-voice .topbar-actions [data-action="refresh"] { display: none; }
+  .web-voice .topbar-actions [data-action="refresh"],
+  .topbar-actions:has(.web-install:not([hidden])) [data-action="refresh"] { display: none; }
 }
 .bottom-nav { grid-template-columns: repeat(4, 1fr); }
 body.web-dialog-open { overflow: hidden; }
@@ -448,7 +449,6 @@ a.media-card, .hero-actions a { text-decoration: none; }
 .web-catalog-links { padding-left: 1.25rem; }
 .web-catalog-links a, .web-title-summary a { color: var(--web-accent); }
 .web-title-summary p { max-width: 65ch; }
-[data-action="open-providers"] { display: none !important; }
 .web-catalog-links a {
   display: inline-flex;
   align-items: center;
