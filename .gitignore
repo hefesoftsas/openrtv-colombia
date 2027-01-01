@@ -23,6 +23,8 @@ keystore.properties
 /supabase/.temp/
 
 /web/node_modules/
+/web/push-data/
+/push-data/
 /web/.lan/
 /desktop/node_modules/
 /desktop/src-tauri/binaries/

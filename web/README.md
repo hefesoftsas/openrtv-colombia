@@ -87,3 +87,11 @@ En Search Console, verifica la propiedad de prefijo de URL y envía su `/sitemap
 El despliegue público con catálogo CMS publica `/mcp` mediante Streamable HTTP. El SDK se compila con Bun dentro de `build/mcp-runtime.mjs` y Node lo carga al iniciar el servicio. Los clientes pueden llamar a `search` con una consulta y a `fetch` con el identificador de un título. Los resultados citan la ficha pública y el acceso es anónimo y de solo lectura.
 
 El sitio publica la [guía de conexión](https://openrtv.cloud.hefesoft.com/agentes), `/llms.txt`, `/.well-known/ai-catalog.json` y `/mcp/server-card`. La guía está enlazada desde la app, el portal de descargas y el sitemap.
+
+## Avisos de nuevo contenido
+
+La PWA del dominio principal ofrece **Notificaciones → Activar avisos**. La suscripción es por navegador y se puede desactivar desde el mismo panel. En iPhone y iPad, se abre la PWA desde la pantalla de inicio para activar los avisos.
+
+El servidor revisa cada 15 minutos el catálogo CMS. Detecta nuevos títulos en **Lo más reciente** y aumentos en el número de episodios anunciados por la fuente. La primera lectura establece la referencia inicial y las novedades de cada revisión se agrupan en un aviso.
+
+En Coolify, monta un volumen privado en `/app/push-data`, con permisos de escritura para el usuario del contenedor, y configura `OPENRTV_WEB_PUSH_DIRECTORY=/app/push-data`. El volumen conserva las suscripciones, la cola de entrega y las claves Web Push a través de los reinicios. Usa una instancia del servicio y conserva el volumen al desplegar una actualización.

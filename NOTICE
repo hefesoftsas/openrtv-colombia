@@ -12,3 +12,6 @@ o en formato compilado (APK, AAB, instalador web o de escritorio)— DEBES:
    pantalla "Acerca de" o ficha de distribución.
 3. Indicar claramente cualquier modificación realizada sobre los archivos
    originales.
+
+El servidor web incluye web-push, distribuido bajo Mozilla Public License 2.0.
+Su código fuente está disponible en https://github.com/web-push-libs/web-push.

@@ -51,6 +51,28 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
+self.addEventListener("push", (event) => {
+  let data;
+  try { data = event.data?.json(); } catch { return; }
+  if (typeof data?.title !== "string" || typeof data.body !== "string") return;
+  const path = /^\/titulo\/[1-9]\d{0,8}$/.test(data.path) ? data.path : "/";
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body: data.body, tag: data.tag, icon: basePath + "icons/openrtv-192.png", data: { path }
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data?.path;
+  const destination = new URL(/^\/titulo\/[1-9]\d{0,8}$/.test(path) ? path : basePath, self.location.origin);
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = clients.find((client) => client.url === destination.href);
+    if (open) return open.focus();
+    return self.clients.openWindow(destination.href);
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;

@@ -83,6 +83,7 @@ const scripts = [
   '  <!-- app-config -->',
   '  <script defer src="' + assetPath(versioned('/app.js')) + '"></script>'
 ];
+const bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
 if (exportPages) {
   const settings = { basePath, backendOrigin, hls: assetPath(versioned('/hls.light.min.js')),
     altcha: assetPath(versioned('/altcha.js')) };
@@ -107,9 +108,12 @@ const page = (await builtFile('index.html')).toString()
     '</head>'
   ].join('\n'))
   .replace('<div class="rail-footer">', '<div class="rail-footer">' +
-    '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar Open RTV Colombia</button>')
+    '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar Open RTV Colombia</button>' +
+    '<button class="rail-btn web-news-button" type="button" data-news-notifications hidden aria-haspopup="dialog">' +
+    bell + '<span class="rail-label">Notificaciones</span></button>')
   .replace('<div class="topbar-actions">', '<div class="topbar-actions">' +
-    '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar Open RTV Colombia" title="Instalar Open RTV Colombia">↓</button>')
+    '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar Open RTV Colombia" title="Instalar Open RTV Colombia">↓</button>' +
+    '<button class="icon-btn web-news-button" type="button" data-news-notifications hidden aria-label="Notificaciones" aria-haspopup="dialog">' + bell + '</button>')
   .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, scripts.join('\n'));
 
 const shellFiles = [
@@ -181,6 +185,16 @@ const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
 const publicOrigin = configuredOrigin ? httpsOrigin(configuredOrigin, 'OPENRTV_WEB_PUBLIC_ORIGIN') : '';
 const mcp = !exportPages && publicOrigin && webCmsUrl
   ? (await import('./build/mcp-runtime.mjs')).createMcpService(publicOrigin, catalog) : null;
+const pushDirectory = configEnv('WEB_PUSH_DIRECTORY');
+let notifications;
+if (!exportPages && publicOrigin && webCmsUrl && pushDirectory) {
+  try {
+    const { createNotifications } = await import('./build/notifications-runtime.mjs');
+    notifications = createNotifications({ directory: pushDirectory, origin: publicOrigin, catalog });
+  } catch {
+    console.error('No se pudo inicializar el almacenamiento de notificaciones.');
+  }
+}
 const configuredLegacyOrigin = publicOrigin && configEnv('WEB_LEGACY_ORIGIN');
 const legacyHost = configuredLegacyOrigin
   ? new URL(httpsOrigin(configuredLegacyOrigin, 'OPENRTV_WEB_LEGACY_ORIGIN')).host : '';
@@ -337,7 +351,8 @@ function renderDocument(entry, snapshot, errorMessage) {
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
       inlineJson({
         ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '',
-        agentGuide: mcp ? '/agentes' : ''
+        agentGuide: mcp ? '/agentes' : '',
+        pushPublicKey: notifications?.publicKey
       }) + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
     .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
@@ -410,6 +425,7 @@ async function handleRequest(req, res) {
     return send(400, 'text/plain', 'Solicitud inválida');
   }
   if (mcp && url.pathname === '/mcp') return mcp.handle(req, res);
+  if (notifications && url.pathname === '/api/notifications/subscription') return notifications.handle(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
   const discovery = mcp?.documents.get(url.pathname);
   if (discovery) {
@@ -546,5 +562,6 @@ if (exportPages) {
   const port = Number(process.env.PORT || 4173);
   const scheme = tls ? 'https://' : 'http://';
   void catalog.refresh();
+  notifications?.start();
   server.listen(port, host, () => console.log('Open RTV Colombia Web · ' + scheme + host + ':' + server.address().port));
 }

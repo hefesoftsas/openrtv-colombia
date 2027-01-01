@@ -42,20 +42,21 @@ async function bundle(file, source, format = "iife") {
 const from = (file) => readFile(join(root, file));
 const critical = [
   core + "/api.js", "./community.js", "./device.js", "./player.js",
-  "./catalog.js", mobile + "/app.js", "./navigation.js", "./pwa.js"
+  "./catalog.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
 ];
 const imports = (paths) => paths.map((path) => "import " + JSON.stringify(path) + ";").join("\n");
 
-async function bundleMcp() {
+async function bundleServer(input, output) {
   const result = await Bun.build({
-    entrypoints: [join(root, "mcp-server.mjs")], target: "node", format: "esm", env: "disable"
+    entrypoints: [join(root, input)], target: "node", format: "esm", env: "disable"
   });
-  if (!result.success) throw new AggregateError(result.logs, "No se pudo compilar MCP");
-  await emit("mcp-runtime.mjs", Buffer.from(await result.outputs[0].arrayBuffer()), false);
+  if (!result.success) throw new AggregateError(result.logs, "No se pudo compilar " + input);
+  await emit(output, Buffer.from(await result.outputs[0].arrayBuffer()), false);
 }
 
 await Promise.all([
-  bundleMcp(),
+  bundleServer("mcp-server.mjs", "mcp-runtime.mjs"),
+  bundleServer("notifications-server.mjs", "notifications-runtime.mjs"),
   bundle("app.js", imports(critical)),
   bundle("styles.css", [mobile + "/styles.css", "./web.css"].map((file) => '@import "' + file + '";').join("\n")),
   from("node_modules/hls.js/dist/hls.min.js").then((bytes) => emit("hls.light.min.js", bytes)),
