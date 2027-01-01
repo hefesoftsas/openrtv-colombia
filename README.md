@@ -1,5 +1,7 @@
 # Open RTV Colombia
 
+[Abrir la app web de Open RTV Colombia](https://openrtv.cloud.hefesoft.com/) · [Explorar el catálogo](https://openrtv.cloud.hefesoft.com/catalogo) · [Descargar para Android, TV y escritorio](https://hefesoftsas.github.io/openrtv-colombia/)
+
 Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **Android TV**, **teléfonos y tablets Android**, más clientes **Web / PWA**, **Escritorio (macOS, Windows y Linux)**, un **portal configurador de complementos estilo Stremio** y migraciones de **Supabase** para funciones comunitarias (rankings Top 10, reacciones, comentarios en hilos y verificación anti-spam ALTCHA).
 
 ## Arquitectura del monorepo

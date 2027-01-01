@@ -449,6 +449,13 @@ a.media-card, .hero-actions a { text-decoration: none; }
 .web-catalog-links { padding-left: 1.25rem; }
 .web-catalog-links a, .web-title-summary a { color: var(--web-accent); }
 .web-title-summary p { max-width: 65ch; }
+.web-catalog-directory { max-width: 66rem; margin: auto; padding: clamp(20px, 5vw, 56px); line-height: 1.6; }
+.web-catalog-directory h1 { margin: 20px 0 8px; font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.1; }
+.web-catalog-directory p { margin: 0 0 22px; color: var(--web-muted); }
+.web-catalog-directory .web-catalog-links { columns: 20rem auto; }
+.web-catalog-directory li { break-inside: avoid; }
+.web-catalog-directory nav a, .web-site-links a { color: var(--web-accent); text-decoration: underline; }
+.web-site-footer { margin: 0; padding: 20px var(--catalog-gutter) 40px; }
 .web-catalog-links a {
   display: inline-flex;
   align-items: center;

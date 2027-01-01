@@ -46,6 +46,7 @@ jobs:
         if: vars.OPENRTV_WEB_BACKEND_ORIGIN != ''
         env:
           OPENRTV_WEB_BACKEND_ORIGIN: ${{ vars.OPENRTV_WEB_BACKEND_ORIGIN }}
+          OPENRTV_WEB_PUBLIC_ORIGIN: ${{ vars.OPENRTV_WEB_PUBLIC_ORIGIN }}
           OPENRTV_WEB_PAGES_PATH: ${{ steps.pages.outputs.base_path }}/app/
           OPENRTV_WEB_ENV_FILE: ''
         working-directory: web

@@ -178,45 +178,93 @@ const config = {
 
 const catalog = createCatalog();
 const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
-const publicOrigin = configuredOrigin ? new URL(configuredOrigin) : null;
-if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.username || publicOrigin.password ||
-    publicOrigin.pathname !== '/' || publicOrigin.search || publicOrigin.hash)) {
-  throw new Error('OPENRTV_WEB_PUBLIC_ORIGIN debe ser el origen HTTPS del dominio público.');
+const publicOrigin = configuredOrigin ? httpsOrigin(configuredOrigin, 'OPENRTV_WEB_PUBLIC_ORIGIN') : '';
+const configuredLegacyOrigin = publicOrigin && configEnv('WEB_LEGACY_ORIGIN');
+const legacyHost = configuredLegacyOrigin
+  ? new URL(httpsOrigin(configuredLegacyOrigin, 'OPENRTV_WEB_LEGACY_ORIGIN')).host : '';
+const googleVerification = !exportPages && publicOrigin && configEnv('WEB_GOOGLE_VERIFICATION');
+if (googleVerification && !/^[\w-]{15,100}$/.test(googleVerification)) {
+  throw new Error('OPENRTV_WEB_GOOGLE_VERIFICATION debe contener el valor de verificación de Search Console.');
 }
-const homeTitle = 'Open RTV Colombia | Películas, series y documentales';
-const homeDescription = 'Reproductor abierto para películas, series, documentales, pódcast y canales en vivo con complementos configurables.';
+const downloadPortal = 'https://hefesoftsas.github.io/openrtv-colombia/';
+const homeTitle = 'Open RTV Colombia | Cine colombiano, series y TV en vivo';
+const homeDescription = 'Explora películas colombianas, series, documentales, pódcast y TV en vivo en Open RTV Colombia, un reproductor libre para la web, móvil y TV.';
+const directoryTitle = 'Catálogo de películas, series y documentales | Open RTV Colombia';
+const directoryDescription = 'Consulta los títulos del catálogo de Open RTV Colombia y abre sus fichas con sinopsis y opciones de reproducción.';
 const xml = (value) => escapeHtml(value).replaceAll('&#39;', '&apos;');
 const snapshots = new WeakMap();
 const homePages = new WeakMap();
+const directoryPages = new WeakMap();
+const inlineJson = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 
-function metaHtml(entry) {
-  const title = entry ? entry.title + ' | Open RTV Colombia' : homeTitle;
-  const description = (entry?.description || homeDescription).slice(0, 180);
-  const canonical = publicOrigin ? new URL(entry ? '/titulo/' + entry.id : '/', publicOrigin).href : '';
+function metaHtml(entry, directory = false) {
+  const title = entry ? entry.title + ' | Open RTV Colombia' : directory ? directoryTitle : homeTitle;
+  const description = (entry?.description || (directory ? directoryDescription : homeDescription)).slice(0, 180);
+  const path = entry ? '/titulo/' + entry.id : directory ? '/catalogo' : '/';
+  const canonical = publicOrigin ? new URL(path, publicOrigin).href : '';
   const info = [
     '<meta name="description" content="' + escapeHtml(description) + '">',
     '<meta property="og:title" content="' + escapeHtml(title) + '">',
     '<meta property="og:description" content="' + escapeHtml(description) + '">',
     '<meta property="og:type" content="website">',
-    '<meta property="og:locale" content="es_CO">'
+    '<meta property="og:locale" content="es_CO">',
+    '<meta property="og:site_name" content="Open RTV Colombia">'
   ];
   if (entry?.image) info.push('<meta property="og:image" content="' + escapeHtml(entry.image) + '">');
   if (canonical) info.push(
     '<link rel="canonical" href="' + escapeHtml(canonical) + '">',
     '<meta property="og:url" content="' + escapeHtml(canonical) + '">'
   );
-  if (canonical && !entry) info.push('<script type="application/ld+json">' +
-    JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Open RTV Colombia', url: canonical }) +
-    '</script>');
+  if (googleVerification && path === '/') {
+    info.push('<meta name="google-site-verification" content="' + googleVerification + '">');
+  }
+  if (canonical) {
+    const data = entry ? {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Open RTV Colombia', item: new URL('/', publicOrigin).href },
+        { '@type': 'ListItem', position: 2, name: 'Catálogo', item: new URL('/catalogo', publicOrigin).href },
+        { '@type': 'ListItem', position: 3, name: entry.title, item: canonical }
+      ]
+    } : directory ? {
+      '@type': 'CollectionPage', name: 'Catálogo de Open RTV Colombia', url: canonical, inLanguage: 'es-CO'
+    } : {
+      '@type': 'WebSite', name: 'Open RTV Colombia', alternateName: 'OpenRTV', url: canonical, inLanguage: 'es-CO'
+    };
+    info.push('<script type="application/ld+json">' + inlineJson({ '@context': 'https://schema.org', ...data }) + '</script>');
+  }
   return { title, tags: info.join('\n') };
+}
+
+function titleLinks(items) {
+  return items.map((item) =>
+    '<li><a href="/titulo/' + item.id + '">' + escapeHtml(item.title) + '</a></li>'
+  );
 }
 
 function catalogLinks(snapshot) {
   if (!snapshot?.items.size) return '';
-  const links = [...snapshot.items.values()].slice(0, 16).map((item) =>
-    '<li><a href="/titulo/' + item.id + '">' + escapeHtml(item.title) + '</a></li>'
-  );
-  return '<section class="page-shell"><h2>Del catálogo</h2><ul class="web-catalog-links">' + links.join('') + '</ul></section>';
+  const links = titleLinks([...snapshot.items.values()].slice(0, 16));
+  return '<section class="page-shell"><h2>Cine y televisión en Open RTV Colombia</h2><p>' +
+    homeDescription + '</p><ul class="web-catalog-links">' + links.join('') +
+    '</ul><p class="web-site-links"><a href="/catalogo">Ver el catálogo de títulos</a> · <a href="' +
+    downloadPortal + '">Descargar Open RTV Colombia</a></p></section>';
+}
+
+function getDirectoryPage(snapshot) {
+  if (directoryPages.has(snapshot)) return directoryPages.get(snapshot);
+  const { title, tags } = metaHtml(null, true);
+  const ordered = [...snapshot.items.values()].sort((first, second) => first.title.localeCompare(second.title, 'es-CO'));
+  const html = '<!doctype html><html lang="es-CO"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title>' +
+    tags + '<link rel="icon" href="/assets/openrtv-icon.svg"><link rel="stylesheet" href="' +
+    versioned('/styles.css') + '"></head><body><main class="web-catalog-directory"><nav aria-label="Navegación">' +
+    '<a href="/">Inicio</a> · <a href="' + downloadPortal + '">Descargas</a></nav>' +
+    '<h1>Catálogo de Open RTV Colombia</h1><p>' + directoryDescription + '</p>' +
+    '<ul class="web-catalog-links">' + titleLinks(ordered).join('') + '</ul></main></body></html>';
+  const document = prepare(html, types.html);
+  directoryPages.set(snapshot, document);
+  return document;
 }
 
 function homeMarkup(snapshot) {
@@ -253,10 +301,12 @@ function renderDocument(entry, snapshot, errorMessage) {
     '</h1><a href="/">Volver al catálogo</a></section>' : entry ?
     '<article class="page-shell web-title-summary"><h1>' + escapeHtml(entry.title) + '</h1>' +
     (entry.description ? '<p>' + escapeHtml(entry.description) + '</p>' : '') +
-    '<a href="/">Explorar el catálogo de Open RTV Colombia</a></article>' : homeMarkup(snapshot);
+    (entry.summaryOnly ? '<p>La fuente de reproducción no está disponible en este momento.</p>' : '') +
+    '<p class="web-site-links"><a href="/">Inicio</a>' +
+    (publicOrigin ? ' · <a href="/catalogo">Catálogo de Open RTV Colombia</a>' : '') + '</p></article>' : homeMarkup(snapshot);
   const html = page
     .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
-      JSON.stringify({ ...config, artwork: snapshot?.artwork }).replaceAll('<', '\\u003c') + ';</script>')
+      inlineJson({ ...config, artwork: snapshot?.artwork, publicCatalog: publicOrigin ? '/catalogo' : '' }) + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
     .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
     .replace('<div id="app-content"></div>', () => '<div id="app-content">' + content + '</div>');
@@ -334,6 +384,21 @@ async function handleRequest(req, res) {
     if (req.headers.origin === allowedOrigin) res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
   }
   const robots = publicOrigin ? undefined : 'noindex, nofollow';
+  const catalogPage = url.pathname === '/catalogo' || url.pathname === '/catalogo/';
+  if (legacyHost && req.headers.host === legacyHost && legacyHost !== new URL(publicOrigin).host &&
+      (url.pathname === '/' || url.pathname.startsWith('/titulo/') || catalogPage)) {
+    res.writeHead(301, { Location: publicOrigin + url.pathname + url.search });
+    return res.end();
+  }
+  if (catalogPage && publicOrigin) {
+    if (url.pathname.endsWith('/')) {
+      res.writeHead(301, { Location: '/catalogo' });
+      return res.end();
+    }
+    const snapshot = await catalog.refresh();
+    if (!snapshot?.items.size) return sendStatic(req, res, await unavailableTitle, 'no-store', 'noindex', 503);
+    return sendStatic(req, res, await getDirectoryPage(snapshot), 'public, max-age=300', robots);
+  }
   if (url.pathname === '/' || url.pathname.startsWith('/titulo/')) {
     const id = titleId(url.pathname === '/' ? url.searchParams.get('titulo') : url.pathname.slice(8));
     if (id) {
@@ -361,7 +426,8 @@ async function handleRequest(req, res) {
   }
   if (url.pathname === '/sitemap.xml' && publicOrigin) {
     const snapshot = await catalog.refresh();
-    const urls = ['/', ...(snapshot ? [...snapshot.items.keys()].map((id) => '/titulo/' + id) : [])];
+    if (!snapshot?.items.size) return send(503, 'text/plain', 'Catálogo no disponible', 'no-store');
+    const urls = ['/', '/catalogo', ...[...snapshot.items.keys()].map((id) => '/titulo/' + id)];
     return send(200, 'application/xml', '<?xml version="1.0" encoding="UTF-8"?>' +
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((path) =>
         '<url><loc>' + xml(new URL(path, publicOrigin).href) + '</loc></url>').join('') + '</urlset>', 'public, max-age=300');

@@ -161,11 +161,20 @@ export function createCatalog() {
     const valid = titleId(id);
     if (!valid) return null;
     const cached = titles.get(valid);
-    if (cached && Date.now() - cached.at < ttl) return cached.value;
-    const data = await upstream('/api/v1/node/production/' + valid);
+    if (cached && Date.now() < cached.expires) return cached.value;
+    let data;
+    try {
+      data = await upstream('/api/v1/node/production/' + valid);
+    } catch (error) {
+      const listed = (home || await refresh())?.items.get(valid);
+      if (!listed?.description) throw error;
+      const value = { ...listed, summaryOnly: true };
+      titles.set(valid, { expires: Date.now() + 60_000, value });
+      return value;
+    }
     if (!data) return null;
     const value = card({ ...data, id: valid, image: data.resource?.image || data.image });
-    titles.set(valid, { at: Date.now(), value });
+    titles.set(valid, { expires: Date.now() + ttl, value });
     return value;
   }
 
