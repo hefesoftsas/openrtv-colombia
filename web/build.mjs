@@ -53,7 +53,7 @@ await Promise.all([
   from("node_modules/altcha/dist/altcha.js").then((bytes) => emit("altcha.js", bytes)),
   from("node_modules/hls.js/LICENSE").then((bytes) => emit("licenses/hls.js.txt", bytes, false)),
   from("node_modules/altcha/LICENSE.txt").then((bytes) => emit("licenses/altcha.txt", bytes, false)),
-  ...["manifest.webmanifest", "icons/openrtv-192.png", "icons/openrtv-512.png", "service-worker.js"].map(async (file) =>
+  ...["manifest.webmanifest", "icons/openrtv-192.png", "icons/openrtv-512.png", "icons/openrtv-maskable.png", "service-worker.js"].map(async (file) =>
     emit(file, await from(file), false)),
   from(mobile + "/index.html").then((bytes) => emit("index.html", bytes, false)),
   from(core + "/assets/openrtv-icon.svg").then((bytes) => emit("assets/openrtv-icon.svg", bytes, false))

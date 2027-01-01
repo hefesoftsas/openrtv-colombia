@@ -249,6 +249,33 @@
       box-shadow: 0 38px 90px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
     }
     .tv-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .preview-frame { position: relative; }
+    .preview-frame video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #10131a;
+    }
+    .preview-frame .preview-mark {
+      position: absolute;
+      inset: 12px auto auto 12px;
+      width: clamp(36px, 6vw, 56px);
+      height: auto;
+      aspect-ratio: 1;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .preview-toggle {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      color: var(--text);
+      background: #172230;
+      cursor: pointer;
+    }
+    .preview-toggle:focus-visible { outline: 2px solid #b9ecff; outline-offset: 3px; }
 
     .tablet-frame {
       width: 100%;
@@ -284,7 +311,8 @@
       transform: scale(0.92) translateY(10px);
       opacity: 0.94;
     }
-    .phone-frame img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 27px; }
+    .phone-frame :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 27px; }
+    .phone-frame video { object-fit: contain; }
 
     /* Arrows */
     .nav-arrow {
@@ -331,19 +359,22 @@
       gap: 8px;
     }
     .dot {
-      width: 24px;
-      height: 4px;
-      border-radius: 999px;
+      width: 30px;
+      height: 32px;
       border: 0;
       padding: 0;
-      background: rgba(255, 255, 255, 0.16);
+      background: transparent;
       cursor: pointer;
-      transition: width 0.25s ease, background 0.25s ease;
     }
-    .dot.active {
-      width: 44px;
-      background: var(--cyan);
+    .dot::after {
+      content: "";
+      display: block;
+      height: 4px;
+      border-radius: 999px;
+      background: #ffffff42;
+      transition: background-color .2s ease;
     }
+    .dot.active::after { background: var(--cyan); }
 
     /* ================= Minimal Pillars ================= */
     .pillars {
@@ -466,7 +497,7 @@
       .nav a:first-child { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .slide, .dot, .btn-download { transition: none; }
+      .slide, .dot::after, .btn-download { transition: none; }
     }
   </style>
 </head>
@@ -517,13 +548,30 @@
         </button>
 
         <div class="stage-viewport" id="carousel-viewport">
-          <figure class="slide active" data-caption="<strong>Android TV</strong> · Interfaz de cine diseñada para control remoto">
+          <figure class="slide active" data-caption="<strong>App web</strong> · Controles de reproducción en escritorio">
+            <div class="tv-frame preview-frame">
+              <video muted playsinline preload="none" poster="assets/screens/web-desktop.jpg"
+                data-src="assets/screens/web-desktop.mp4" aria-label="Demostración de la app web en escritorio"></video>
+              <img class="preview-mark" src="assets/pwa-icon.png" alt="" width="56" height="56" />
+            </div>
+          </figure>
+
+          <figure class="slide" inert data-caption="<strong>App web en móvil</strong> · Capítulos y controles táctiles">
+            <div class="phones-pair">
+              <div class="phone-frame preview-frame">
+                <video muted playsinline preload="none" poster="assets/screens/web-mobile.jpg"
+                  data-src="assets/screens/web-mobile.mp4" aria-label="Demostración de la app web en móvil"></video>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="slide" inert data-caption="<strong>Android TV</strong> · Interfaz de cine diseñada para control remoto">
             <div class="tv-frame">
               <img src="assets/screens/tv-home.jpg" alt="Open RTV Colombia en Android TV" width="1280" height="720" />
             </div>
           </figure>
 
-          <figure class="slide" data-caption="<strong>Android</strong> · Inicio y canales en vivo en tu teléfono">
+          <figure class="slide" inert data-caption="<strong>Android</strong> · Inicio y canales en vivo en tu teléfono">
             <div class="phones-pair">
               <div class="phone-frame">
                 <img src="assets/screens/mobile-home.jpg" alt="Open RTV Colombia en celular Android" width="824" height="1784" />
@@ -534,13 +582,13 @@
             </div>
           </figure>
 
-          <figure class="slide" data-caption="<strong>Tablet</strong> · Barra lateral adaptativa en pantalla grande">
+          <figure class="slide" inert data-caption="<strong>Tablet</strong> · Barra lateral adaptativa en pantalla grande">
             <div class="tablet-frame">
               <img src="assets/screens/tablet-home.jpg" alt="Open RTV Colombia en tablet Android" width="1200" height="750" />
             </div>
           </figure>
 
-          <figure class="slide" data-caption="<strong>En Vivo</strong> · Televisión y radio en directo en Android TV">
+          <figure class="slide" inert data-caption="<strong>En Vivo</strong> · Televisión y radio en directo en Android TV">
             <div class="tv-frame">
               <img src="assets/screens/tv-live.jpg" alt="Señales en vivo en Android TV" width="1280" height="720" />
             </div>
@@ -548,12 +596,15 @@
         </div>
 
         <div class="stage-footer">
-          <div class="stage-caption" id="stage-caption"><strong>Android TV</strong> · Interfaz de cine diseñada para control remoto</div>
-          <div class="dots" id="carousel-dots" role="tablist" aria-label="Elegir captura">
-            <button class="dot active" type="button" role="tab" aria-selected="true" aria-label="Android TV"></button>
-            <button class="dot" type="button" role="tab" aria-selected="false" aria-label="Android móvil"></button>
-            <button class="dot" type="button" role="tab" aria-selected="false" aria-label="Tablet"></button>
-            <button class="dot" type="button" role="tab" aria-selected="false" aria-label="En Vivo"></button>
+          <div class="stage-caption" id="stage-caption" aria-live="polite"><strong>App web</strong> · Controles de reproducción en escritorio</div>
+          <button class="preview-toggle" id="preview-toggle" type="button">Reproducir demostración</button>
+          <div class="dots" id="carousel-dots" role="group" aria-label="Elegir vista previa">
+            <button class="dot active" type="button" aria-current="true" aria-label="App web en escritorio"></button>
+            <button class="dot" type="button" aria-label="App web en móvil"></button>
+            <button class="dot" type="button" aria-label="Android TV"></button>
+            <button class="dot" type="button" aria-label="Android móvil"></button>
+            <button class="dot" type="button" aria-label="Tablet"></button>
+            <button class="dot" type="button" aria-label="En Vivo"></button>
           </div>
         </div>
       </div>
@@ -694,49 +745,110 @@
     const dots = Array.from(document.querySelectorAll(".dot"));
     const caption = document.getElementById("stage-caption");
     const viewport = document.getElementById("carousel-viewport");
+    const previewToggle = document.getElementById("preview-toggle");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const carousel = viewport.closest(".stage-wrap");
     let idx = 0;
     let timer = null;
+    let onScreen = false;
+    let manuallyPaused = false;
+    let hovered = false;
+    const activeVideo = () => slides[idx].querySelector("video");
+
+    function syncPreviewLabel() {
+      const video = activeVideo();
+      previewToggle.hidden = !video;
+      if (!video) return;
+      previewToggle.textContent = video.error ? "Reintentar demostración" :
+        video.paused ? "Reproducir demostración" : "Pausar demostración";
+    }
+
+    function startPreview() {
+      const video = activeVideo();
+      if (!video) return;
+      if (!video.hasAttribute("src") || video.error) video.src = video.dataset.src;
+      video.muted = true;
+      video.play().catch(syncPreviewLabel);
+    }
 
     function go(next) {
+      activeVideo()?.pause();
       idx = (next + slides.length) % slides.length;
-      slides.forEach((s, i) => s.classList.toggle("active", i === idx));
-      dots.forEach((d, i) => {
-        d.classList.toggle("active", i === idx);
-        d.setAttribute("aria-selected", String(i === idx));
+      manuallyPaused = false;
+      slides.forEach((slide, index) => {
+        slide.classList.toggle("active", index === idx);
+        slide.inert = index !== idx;
+      });
+      dots.forEach((dot, index) => {
+        dot.classList.toggle("active", index === idx);
+        if (index === idx) dot.setAttribute("aria-current", "true");
+        else dot.removeAttribute("aria-current");
       });
       caption.innerHTML = slides[idx].dataset.caption || "";
+      syncPreviewLabel();
+      updateCarousel();
     }
 
-    function startAuto() {
-      stopAuto();
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        timer = setInterval(() => go(idx + 1), 5200);
+    function updateCarousel() {
+      clearTimeout(timer);
+      const video = activeVideo();
+      if (!onScreen || document.hidden) {
+        if (video && !video.paused) video.pause();
+        return;
       }
+      if (reducedMotion.matches || manuallyPaused) return;
+      if (video && !video.ended && !video.error) return startPreview();
+      if (!hovered && !carousel.contains(document.activeElement)) timer = setTimeout(() => go(idx + 1), 5200);
     }
-    function stopAuto() { if (timer) { clearInterval(timer); timer = null; } }
 
-    document.getElementById("slide-prev").addEventListener("click", () => { go(idx - 1); startAuto(); });
-    document.getElementById("slide-next").addEventListener("click", () => { go(idx + 1); startAuto(); });
-    dots.forEach((d, i) => d.addEventListener("click", () => { go(i); startAuto(); }));
+    for (const video of viewport.querySelectorAll("video")) {
+      ["playing", "pause", "ended", "error"].forEach((name) => video.addEventListener(name, () => {
+        if (activeVideo() !== video) return;
+        syncPreviewLabel();
+        if (name === "ended" || name === "error") updateCarousel();
+      }));
+    }
+    previewToggle.addEventListener("click", () => {
+      const video = activeVideo();
+      if (!video) return;
+      manuallyPaused = !video.paused;
+      if (manuallyPaused) video.pause();
+      else startPreview();
+      syncPreviewLabel();
+    });
+    document.getElementById("slide-prev").addEventListener("click", () => go(idx - 1));
+    document.getElementById("slide-next").addEventListener("click", () => go(idx + 1));
+    dots.forEach((dot, index) => dot.addEventListener("click", () => go(index)));
+    new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      updateCarousel();
+    }, { threshold: 0.2 }).observe(viewport);
+    document.addEventListener("visibilitychange", updateCarousel);
+    reducedMotion.addEventListener("change", () => {
+      if (reducedMotion.matches) activeVideo()?.pause();
+      updateCarousel();
+    });
 
-    viewport.addEventListener("mouseenter", stopAuto);
-    viewport.addEventListener("mouseleave", startAuto);
+    carousel.addEventListener("mouseenter", () => { hovered = true; clearTimeout(timer); });
+    carousel.addEventListener("mouseleave", () => { hovered = false; updateCarousel(); });
+    carousel.addEventListener("focusin", () => clearTimeout(timer));
+    carousel.addEventListener("focusout", () => setTimeout(updateCarousel, 0));
 
     let touchX = 0;
-    viewport.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; stopAuto(); }, { passive: true });
+    viewport.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; clearTimeout(timer); }, { passive: true });
     viewport.addEventListener("touchend", (e) => {
       const dx = e.changedTouches[0].clientX - touchX;
       if (Math.abs(dx) > 45) go(dx < 0 ? idx + 1 : idx - 1);
-      startAuto();
+      else updateCarousel();
     }, { passive: true });
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modal.hidden) modal.hidden = true;
-      else if (e.key === "ArrowLeft") { go(idx - 1); startAuto(); }
-      else if (e.key === "ArrowRight") { go(idx + 1); startAuto(); }
+      else if (carousel.contains(e.target) && e.key === "ArrowLeft") go(idx - 1);
+      else if (carousel.contains(e.target) && e.key === "ArrowRight") go(idx + 1);
     });
 
-    startAuto();
+    syncPreviewLabel();
   </script>
 </body>
 </html>

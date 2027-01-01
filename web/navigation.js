@@ -30,7 +30,7 @@
     const player = document.querySelector("dialog.web-watch[open]");
     const sheet = player?.classList.contains("discussion-sheet") ? player.querySelector("#web-discussion") : null;
     const modal = !player && detail && !detail.hidden ? detail : null;
-    const scope = sheet || player || modal || document;
+    const scope = (player && document.fullscreenElement) || sheet || player || modal || document;
     if (event.key === "Tab" && (modal || sheet)) {
       const items = focusable(scope);
       const edge = event.shiftKey ? items[0] : items.at(-1);
@@ -42,7 +42,7 @@
     }
 
     const direction = arrows[event.key];
-    if (!direction || (player && document.fullscreenElement)) return;
+    if (!direction) return;
     if (current === document.body) {
       const first = focusable(scope)[0];
       if (first) {

@@ -15,6 +15,35 @@
       <main class="web-screen">
         <div class="web-stage">
           <div class="web-media"></div>
+          <div class="web-osd-heading" aria-hidden="true" hidden>
+            <strong></strong><span></span>
+          </div>
+          <div class="web-pause-panel" hidden>
+            <p class="web-pause-state">En pausa</p>
+            <p class="web-pause-description"></p>
+            <div class="web-watch-tools">
+              <button type="button" class="web-primary" data-resume>Continuar</button>
+              <button type="button" class="web-quiet" data-restart>Desde el inicio</button>
+              <button type="button" class="web-quiet" data-pause-episodes hidden>Capítulos</button>
+              <button type="button" class="web-quiet" data-trailer hidden>Ver tráiler</button>
+            </div>
+          </div>
+          <div class="web-player-controls" hidden>
+            <div class="web-timeline" hidden>
+              <input data-timeline type="range" min="0" max="1" value="0" step="1" aria-label="Posición de reproducción">
+              <div class="web-timestamps" aria-hidden="true"><span data-elapsed></span><span data-duration></span></div>
+            </div>
+            <div class="web-watch-tools web-transport" role="group" aria-label="Controles de reproducción">
+              <button type="button" class="web-quiet" data-seek="-10" hidden aria-label="Retroceder 10 segundos">−10 s</button>
+              <button type="button" class="web-quiet" data-toggle-play disabled>Reproducir</button>
+              <button type="button" class="web-quiet" data-seek="10" hidden aria-label="Adelantar 10 segundos">+10 s</button>
+              <button type="button" class="web-quiet" data-mute aria-pressed="false">Silenciar</button>
+              <input class="web-volume" data-volume type="range" min="0" max="100" value="100" aria-label="Volumen">
+              <button type="button" class="web-quiet" data-fullscreen hidden>Pantalla completa</button>
+              <button type="button" class="web-quiet" data-next>Siguiente</button>
+              <label class="web-select" data-captions hidden>Subtítulos <select></select></label>
+            </div>
+          </div>
           <div class="web-loading" hidden><span class="web-spinner" aria-hidden="true"></span>
             <span role="status"></span><button type="button" class="web-primary" data-retry hidden>Reintentar</button>
           </div>
@@ -25,35 +54,34 @@
             <h2 id="web-next-heading">Siguiente capítulo</h2>
             <p class="web-next-title"></p>
             <p class="web-next-status"></p>
+            <progress class="web-next-progress" max="8" value="0" aria-label="Tiempo para el siguiente capítulo" hidden></progress>
             <div class="web-watch-tools">
               <button type="button" class="web-primary" data-play-next>Reproducir ahora</button>
               <button type="button" class="web-quiet" data-cancel-next>Cancelar</button>
             </div>
           </div>
         </section>
-        <div class="web-watch-tools web-transport" role="group" aria-label="Controles de reproducción">
-          <button type="button" class="web-quiet" data-seek="-10" hidden aria-label="Retroceder 10 segundos">−10 s</button>
-          <button type="button" class="web-quiet" data-toggle-play disabled>Reproducir</button>
-          <button type="button" class="web-quiet" data-seek="10" hidden aria-label="Adelantar 10 segundos">+10 s</button>
-          <button type="button" class="web-quiet" data-fullscreen hidden>Pantalla completa</button>
-          <button type="button" class="web-quiet" data-next>Siguiente</button>
-        </div>
         <div class="web-watch-info">
           <div class="web-watch-copy">
             <h1 id="web-watch-title"></h1>
             <p class="web-watch-meta"></p>
           </div>
-          <button type="button" class="web-quiet" data-comments aria-expanded="false" aria-controls="web-discussion">Comentarios</button>
+          <div class="web-watch-tools">
+            <button type="button" class="web-quiet" data-episode-menu aria-expanded="false" aria-controls="web-episodes" hidden>Capítulos</button>
+            <button type="button" class="web-quiet" data-comments aria-expanded="false" aria-controls="web-discussion">Comentarios</button>
+          </div>
         </div>
-        <div class="web-watch-tools web-track-tools">
-          <label class="web-select" data-episodes>Capítulos <select></select></label>
-          <label class="web-select" data-captions hidden>Subtítulos <select></select></label>
-        </div>
+        <section id="web-episodes" class="web-episodes" aria-labelledby="web-episodes-title" hidden>
+          <div class="web-panel-header">
+            <h2 id="web-episodes-title">Capítulos</h2>
+            <button type="button" class="web-quiet" data-episode-close aria-label="Cerrar capítulos">Cerrar</button>
+          </div>
+          <label class="web-select" data-season>Temporada <select></select></label>
+          <ul class="web-episode-list"></ul>
+        </section>
         <details class="web-extra-tools">
           <summary>Más controles</summary>
           <div class="web-watch-tools">
-            <button type="button" class="web-quiet" data-restart>Desde el inicio</button>
-            <button type="button" class="web-quiet" data-trailer hidden>Ver tráiler</button>
             <button type="button" class="web-quiet" data-floating hidden>Ventana flotante</button>
             <button type="button" class="web-quiet" data-remote hidden>Enviar a TV</button>
           </div>
@@ -78,8 +106,10 @@
   const retry = find("[data-retry]");
   const goBack = find("[data-close]");
   const comments = find("[data-comments]");
-  const episodes = find("[data-episodes]");
-  const episodeSelect = episodes.querySelector("select");
+  const episodes = find("#web-episodes");
+  const episodeMenu = find("[data-episode-menu]");
+  const seasonSelect = find("[data-season] select");
+  const episodeList = find(".web-episode-list");
   const captions = find("[data-captions]");
   const captionSelect = captions.querySelector("select");
   const trailer = find("[data-trailer]");
@@ -95,6 +125,13 @@
   const compactDiscussion = matchMedia("(max-width: 939px), (max-height: 519px)");
   const fullscreen = find("[data-fullscreen]");
   const togglePlay = find("[data-toggle-play]");
+  const controls = find(".web-player-controls");
+  const pausePanel = find(".web-pause-panel");
+  const heading = find(".web-osd-heading");
+  const timeline = find("[data-timeline]");
+  const timeGroup = find(".web-timeline");
+  const mute = find("[data-mute]");
+  const volume = find("[data-volume]");
 
   let content;
   let index;
@@ -112,9 +149,44 @@
   let lastPosition = null;
   let clearDeviceControls;
   let nextCountdown;
+  let hideControlsTimer;
+  let trailerReturn;
+  let seasons = [];
+  let scrubbing = false;
+  let lastTap;
+  let sound = { muted: false, volume: 1 };
 
   const current = () => content.playlist?.[index] || content;
   const clock = (value) => Number.isFinite(value) ? Math.floor(value * 1000) : 0;
+  const formatTime = (value) => {
+    const elapsed = Math.floor(value || 0);
+    const minutes = Math.floor(elapsed / 60);
+    const seconds = String(elapsed % 60).padStart(2, "0");
+    return minutes < 60 ? minutes + ":" + seconds :
+      Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") + ":" + seconds;
+  };
+  const canSeek = () => Boolean(media && !content?.isLive && Number.isFinite(media.duration) && media.duration > 0);
+  function showControls() {
+    clearTimeout(hideControlsTimer);
+    stage.classList.remove("controls-quiet");
+    if (media && !media.paused && media.tagName === "VIDEO") {
+      hideControlsTimer = setTimeout(() => {
+        if (!stage.contains(document.activeElement)) stage.classList.add("controls-quiet");
+      }, 3500);
+    }
+  }
+  function updateTimeline(value = media?.currentTime) {
+    timeGroup.hidden = !canSeek();
+    if (timeGroup.hidden) return;
+    timeline.max = media.duration;
+    timeline.value = value;
+    const position = formatTime(value);
+    const duration = formatTime(media.duration);
+    timeGroup.style.setProperty("--seek-progress", (value / media.duration * 100) + "%");
+    timeline.setAttribute("aria-valuetext", position + " de " + duration);
+    find("[data-elapsed]").textContent = position;
+    find("[data-duration]").textContent = duration;
+  }
   const isTrailer = () => String(content.itemId).startsWith("trailer:");
   const canDiscuss = () => !content.isLive && !isTrailer() && !document.body.classList.contains("kids-mode") && community.canDiscuss(content.itemId);
   const streamUrl = (item) => api.safeMediaUrl(item.streamUrl);
@@ -145,6 +217,7 @@
   const cancelNext = () => {
     clearInterval(nextCountdown);
     upNext.hidden = true;
+    upNext.querySelector("progress").hidden = true;
   };
   const release = () => {
     cancelNext();
@@ -153,6 +226,11 @@
     showDeviceStatus("");
     seekButtons.forEach((button) => { button.hidden = true; });
     clearTimeout(timeout);
+    clearTimeout(hideControlsTimer);
+    scrubbing = false;
+    lastTap = null;
+    controls.hidden = pausePanel.hidden = heading.hidden = timeGroup.hidden = true;
+    stage.classList.remove("controls-quiet");
     hls?.destroy();
     hls = null;
     if (media) {
@@ -214,9 +292,11 @@
   }
 
   function seekBy(seconds) {
-    if (!media || !content || content.isLive || !Number.isFinite(media.duration)) return;
+    if (!canSeek()) return;
     cancelNext();
     media.currentTime = Math.max(0, Math.min(media.duration, media.currentTime + seconds));
+    updateTimeline();
+    showControls();
   }
 
   function offerNext() {
@@ -241,8 +321,12 @@
       return;
     }
     const deadline = performance.now() + 8000;
+    const progress = upNext.querySelector("progress");
+    progress.hidden = false;
     const tick = () => {
-      const remaining = Math.ceil((deadline - performance.now()) / 1000);
+      const seconds = (deadline - performance.now()) / 1000;
+      const remaining = Math.ceil(seconds);
+      progress.value = Math.min(8, Math.max(0, 8 - seconds));
       if (remaining > 0) status.textContent = "Reproducción en " + remaining + " s";
       else changeEpisode(index + 1);
     };
@@ -278,8 +362,14 @@
   function playerInfo() {
     const item = current();
     find("#web-watch-title").textContent = content.title;
-    find(".web-watch-meta").textContent = [content.year, item.subtitle || content.subtitle].filter(Boolean).join(" · ");
+    const meta = [content.year, item.subtitle || content.subtitle, item.duration || content.duration]
+      .filter(Boolean).join(" · ");
+    find(".web-watch-meta").textContent = meta;
+    heading.querySelector("strong").textContent = content.title;
+    heading.querySelector("span").textContent = meta;
+    goBack.textContent = trailerReturn ? "← Volver al video" : "← Volver";
     const text = item.episodeSynopsis || content.synopsis;
+    pausePanel.querySelector(".web-pause-description").textContent = text || "";
     synopsis.hidden = !text;
     synopsis.querySelector("p").textContent = text || "";
     synopsis.open = false;
@@ -288,23 +378,76 @@
     restart.hidden = content.isLive;
     next.hidden = !content.playlist?.[index + 1];
     trailer.hidden = !content.trailerAssetId || isTrailer();
-    episodes.hidden = !content.playlist?.length;
-    episodeSelect.replaceChildren();
-    if (content.playlist?.length) {
-      let season;
-      let options = episodeSelect;
-      content.playlist.forEach((entry, number) => {
-        if (entry.seasonTitle && season !== entry.seasonId) {
-          season = entry.seasonId;
-          options = document.createElement("optgroup");
-          options.label = entry.seasonTitle;
-          episodeSelect.append(options);
-        }
-        const name = [entry.episodeNumber, entry.episodeTitle].filter(Boolean).join(". ") || entry.subtitle;
-        options.append(new Option(name || "Capítulo " + (number + 1), number));
-      });
-      episodeSelect.value = index;
-    }
+    episodeMenu.hidden = (content.playlist?.length || 0) < 2;
+    find("[data-pause-episodes]").hidden = episodeMenu.hidden;
+    closeEpisodes(false);
+  }
+
+  function renderEpisodes() {
+    const season = seasons[Number(seasonSelect.value)];
+    episodeList.replaceChildren(...season.episodes.map(({ entry, number }) => {
+      const row = document.createElement("li");
+      const select = document.createElement("button");
+      select.type = "button";
+      select.className = "web-episode-button";
+      const artwork = api.safeMediaUrl(entry.artworkUrl);
+      if (artwork) {
+        const image = new Image();
+        image.src = artwork;
+        image.alt = "";
+        image.loading = "lazy";
+        select.append(image);
+      }
+      const details = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = entry.episodeTitle || entry.subtitle || "Capítulo " + (number + 1);
+      const meta = document.createElement("small");
+      meta.textContent = [entry.episodeNumber && "Capítulo " + entry.episodeNumber, entry.duration]
+        .filter(Boolean).join(" · ");
+      if (number === index) {
+        select.setAttribute("aria-current", "true");
+        meta.textContent += (meta.textContent ? " · " : "") + "En reproducción";
+      }
+      details.append(title, meta);
+      if (entry.episodeSynopsis) {
+        const text = document.createElement("span");
+        text.className = "web-episode-synopsis";
+        text.textContent = entry.episodeSynopsis;
+        details.append(text);
+      }
+      select.append(details);
+      select.onclick = () => {
+        closeEpisodes();
+        changeEpisode(number);
+      };
+      row.append(select);
+      return row;
+    }));
+  }
+
+  function openEpisodes() {
+    const groups = new Map();
+    content.playlist.forEach((entry, number) => {
+      const key = entry.seasonId || entry.seasonTitle || "";
+      if (!groups.has(key)) groups.set(key, { title: entry.seasonTitle, episodes: [] });
+      groups.get(key).episodes.push({ entry, number });
+    });
+    seasons = [...groups.values()];
+    seasonSelect.replaceChildren(...seasons.map((season, number) =>
+      new Option(season.title || "Temporada " + (number + 1), number)
+    ));
+    seasonSelect.value = String(seasons.findIndex((season) => season.episodes.some((entry) => entry.number === index)));
+    find("[data-season]").hidden = seasons.length < 2 && !seasons[0].title;
+    renderEpisodes();
+    episodes.hidden = false;
+    episodeMenu.setAttribute("aria-expanded", "true");
+    episodeList.querySelector("[aria-current]")?.focus();
+  }
+
+  function closeEpisodes(restoreFocus = true) {
+    episodes.hidden = true;
+    episodeMenu.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !episodeMenu.hidden) episodeMenu.focus();
   }
 
   const hlsLibrary = () => {
@@ -351,7 +494,7 @@
     };
   }
 
-  async function load(positionMs = 0) {
+  async function load(positionMs = 0, startPaused = false) {
     const request = ++generation;
     release();
     restarted = false;
@@ -361,16 +504,34 @@
     playerInfo();
     const target = document.createElement(content.mediaType === "audio" ? "audio" : "video");
     media = target;
-    target.controls = true;
+    target.controls = target.tagName === "AUDIO";
+    target.muted = sound.muted;
+    target.volume = sound.volume;
     target.playsInline = true;
     target.preload = "metadata";
+    mute.hidden = volume.hidden = target.tagName === "AUDIO";
+    const updateMute = () => {
+      if (media !== target) return;
+      sound = { muted: target.muted, volume: target.volume };
+      volume.value = target.volume * 100;
+      mute.textContent = target.muted ? "Activar sonido" : "Silenciar";
+      mute.setAttribute("aria-pressed", String(target.muted));
+    };
+    updateMute();
+    target.addEventListener("volumechange", updateMute);
     if (target.tagName === "VIDEO") {
+      target.tabIndex = 0;
+      target.setAttribute("aria-label", "Video: " + content.title);
       fullscreen.hidden = !((document.fullscreenEnabled && stage.requestFullscreen) || target.webkitEnterFullscreen);
     }
     const updatePlay = () => {
-      if (media !== target) return;
+      if (request !== generation || media !== target) return;
       togglePlay.disabled = target.readyState === 0;
-      togglePlay.textContent = target.paused ? "Reproducir" : "Pausar";
+      const paused = target.paused;
+      togglePlay.textContent = paused ? "Reproducir" : "Pausar";
+      if (!paused && pausePanel.contains(document.activeElement)) togglePlay.focus();
+      pausePanel.hidden = !paused || target.ended || target.readyState === 0 || content.isLive || isTrailer();
+      showControls();
     };
     ["loadedmetadata", "play", "pause", "ended"].forEach((name) => target.addEventListener(name, updatePlay));
     const artwork = api.safeMediaUrl(item.artworkUrl || content.artworkUrl);
@@ -380,9 +541,12 @@
     find(".web-media").append(target);
     const active = () => request === generation;
     const fail = () => { if (active()) message("No se pudo reproducir esta señal.", true); };
-    const play = () => target.play().catch((error) => {
-      if (active() && error.name === "NotAllowedError") message("");
-    });
+    const play = () => {
+      if (startPaused) return;
+      target.play().catch((error) => {
+        if (active() && error.name === "NotAllowedError") message("");
+      });
+    };
     waitForVideo(request);
     target.addEventListener("loadedmetadata", () => {
       if (!active()) return;
@@ -391,6 +555,13 @@
         target.currentTime = Number.isFinite(target.duration) ? Math.min(resume, Math.max(0, target.duration - 1)) : resume;
       }
       updateCaptions(target);
+      updateTimeline();
+      controls.hidden = false;
+      heading.hidden = target.tagName !== "VIDEO";
+      if (startPaused) {
+        message("");
+        if (!synopsis.hidden) synopsis.open = true;
+      }
       seekButtons.forEach((button) => { button.hidden = content.isLive || !Number.isFinite(target.duration); });
       clearDeviceControls?.();
       clearDeviceControls = device.mediaControls(target, {
@@ -418,10 +589,12 @@
     target.addEventListener("seeked", () => { lastPosition = null; });
     target.addEventListener("ended", () => {
       if (!active()) return;
+      if (trailerReturn) return finishTrailer();
       report();
       offerNext();
     });
     target.addEventListener("timeupdate", () => {
+      if (active() && !scrubbing) updateTimeline();
       if (!active() || target.paused || target.seeking) return;
       const time = target.currentTime;
       const bucket = Math.floor(time / 15);
@@ -439,6 +612,7 @@
           .finally(() => { if (active()) viewInFlight = false; });
       }
     });
+    target.addEventListener("durationchange", () => { if (active()) updateTimeline(); });
     target.textTracks?.addEventListener("addtrack", () => { if (active()) updateCaptions(target); });
     target.textTracks?.addEventListener("change", () => { if (active()) updateCaptions(target); });
 
@@ -480,6 +654,7 @@
   function playMedia(json) {
     const payload = JSON.parse(json);
     report();
+    trailerReturn = null;
     content = payload;
     index = payload.playlistIndex ?? 0;
     watched = 0;
@@ -501,6 +676,7 @@
     generation++;
     release();
     content = null;
+    trailerReturn = null;
     panel.replaceChildren();
     panel.hidden = true;
     setDiscussionLayout();
@@ -515,7 +691,13 @@
   });
   window.addEventListener("pagehide", report);
   dialog.addEventListener("cancel", (event) => {
-    if (!panel.hidden && !screen.hidden) {
+    if (trailerReturn) {
+      event.preventDefault();
+      finishTrailer();
+    } else if (!episodes.hidden && !screen.hidden) {
+      event.preventDefault();
+      closeEpisodes();
+    } else if (!panel.hidden && !screen.hidden) {
       event.preventDefault();
       closeComments();
     }
@@ -525,6 +707,49 @@
     if (media.paused) media.play().catch(() => showDeviceStatus("No se pudo reanudar la reproducción."));
     else media.pause();
   };
+  find("[data-resume]").onclick = () => togglePlay.click();
+  mute.onclick = () => { if (media) media.muted = !media.muted; };
+  volume.oninput = () => {
+    if (!media) return;
+    media.volume = Number(volume.value) / 100;
+    if (media.volume > 0) media.muted = false;
+  };
+  timeline.addEventListener("pointerdown", () => { scrubbing = true; });
+  timeline.addEventListener("pointerup", () => { scrubbing = false; });
+  timeline.addEventListener("pointercancel", () => { scrubbing = false; updateTimeline(); });
+  timeline.addEventListener("input", () => updateTimeline(Number(timeline.value)));
+  timeline.addEventListener("change", () => {
+    if (!canSeek()) return;
+    cancelNext();
+    media.currentTime = Number(timeline.value);
+    updateTimeline();
+    showControls();
+  });
+  stage.addEventListener("pointermove", showControls, { passive: true });
+  stage.addEventListener("focusin", showControls);
+  stage.addEventListener("focusout", showControls);
+  stage.addEventListener("keydown", (event) => {
+    if (event.target !== media || event.altKey || event.ctrlKey || event.metaKey) return;
+    if ([" ", "k", "MediaPlayPause"].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) togglePlay.click();
+    } else if (["ArrowLeft", "ArrowRight"].includes(event.key) && canSeek()) {
+      event.preventDefault();
+      seekBy(event.key === "ArrowLeft" ? -10 : 10);
+    }
+  });
+  stage.addEventListener("pointerup", (event) => {
+    if (event.target !== media || media.tagName !== "VIDEO") return;
+    showControls();
+    const frame = media.getBoundingClientRect();
+    const position = (event.clientX - frame.left) / frame.width;
+    const side = position < 0.35 ? -1 : position > 0.65 ? 1 : 0;
+    const now = performance.now();
+    if (side && lastTap?.side === side && now - lastTap.time < 350) {
+      seekBy(side * 10);
+      lastTap = null;
+    } else lastTap = { side, time: now };
+  });
   fullscreen.onclick = async () => {
     if (!media) return;
     try {
@@ -537,8 +762,9 @@
   };
   document.addEventListener("fullscreenchange", () => {
     fullscreen.textContent = document.fullscreenElement === stage ? "Salir de pantalla completa" : "Pantalla completa";
+    showControls();
   });
-  goBack.onclick = () => dialog.close();
+  goBack.onclick = () => trailerReturn ? finishTrailer() : dialog.close();
   retry.onclick = () => {
     viewInFlight = false;
     load(clock(media?.currentTime) || content.resumePositionMs);
@@ -563,13 +789,36 @@
     media.play().catch(() => {});
   };
   next.onclick = () => changeEpisode(index + 1);
-  episodeSelect.onchange = () => changeEpisode(Number(episodeSelect.value));
+  episodeMenu.onclick = () => episodes.hidden ? openEpisodes() : closeEpisodes();
+  find("[data-episode-close]").onclick = () => closeEpisodes();
+  find("[data-pause-episodes]").onclick = async () => {
+    if (document.fullscreenElement === stage) await document.exitFullscreen();
+    openEpisodes();
+  };
+  seasonSelect.onchange = renderEpisodes;
   comments.onclick = () => panel.hidden
     ? showComments({ id: content.itemId, title: content.title }) : closeComments();
-  trailer.onclick = () => playMedia(JSON.stringify({
-    ...content, itemId: "trailer:" + content.itemId, title: "Tráiler — " + content.title, assetId: content.trailerAssetId,
-    playlist: null, resumePositionMs: 0, rankedPlayback: false, synopsis: ""
-  }));
+  function finishTrailer() {
+    const previous = trailerReturn;
+    trailerReturn = null;
+    content = previous.content;
+    index = previous.index;
+    goBack.focus();
+    load(previous.position, true);
+  }
+  trailer.onclick = () => {
+    if (!media || !content.trailerAssetId) return;
+    report();
+    trailerReturn = { content, index, position: clock(media.currentTime) };
+    content = {
+      ...content, itemId: "trailer:" + content.itemId, title: "Tráiler — " + content.title,
+      assetId: content.trailerAssetId, videoNodeId: null, streamUrl: "",
+      playlist: null, resumePositionMs: 0, rankedPlayback: false, synopsis: ""
+    };
+    index = 0;
+    goBack.focus();
+    load();
+  };
 
   window.RTVC_WEB = {
     ...community,

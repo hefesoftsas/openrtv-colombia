@@ -46,7 +46,7 @@ const types = {
 const compressedFiles = ['/styles.css', '/app.js', '/hls.light.min.js', '/altcha.js'];
 const publicFiles = [
   '/assets/openrtv-icon.svg', '/manifest.webmanifest',
-  '/icons/openrtv-192.png', '/icons/openrtv-512.png',
+  '/icons/openrtv-192.png', '/icons/openrtv-512.png', '/icons/openrtv-maskable.png',
   '/licenses/hls.js.txt', '/licenses/altcha.txt'
 ];
 const brotli = promisify(brotliCompress);
