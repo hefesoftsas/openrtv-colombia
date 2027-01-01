@@ -62,6 +62,14 @@ Lighthouse en la red interna registró 91–93 en rendimiento móvil y 99 en esc
 
 ## Instalar como PWA
 
+### GitHub Pages y backend HTTPS
+
+En el repositorio oficial, Pages publica el portal en `/openrtv-colombia/` y la PWA en `/openrtv-colombia/app/` cuando la variable de repositorio `OPENRTV_WEB_BACKEND_ORIGIN` contiene el origen HTTPS de la API, sin ruta. El mismo flujo de Pages genera los dos sitios en un solo artefacto.
+
+En la VPS, compila `web/` con Bun y sirve `build/`, `server.mjs` y `catalog-server.mjs` juntos con Node.js 22 o posterior. Configura `OPENRTV_WEB_PAGES_ORIGIN=https://hefesoftsas.github.io` en el servidor, junto con las variables del catálogo y de Supabase. Ejecuta Node con un archivo de entorno privado y detrás del proxy HTTPS de la VPS. El navegador carga los instaladores y la interfaz desde Pages, mientras que la configuración, los metadatos y ALTCHA se consultan en la VPS.
+
+Para comprobar el despliegue, abre primero el portal y luego `/app/` en un perfil limpio. Verifica la instalación, abre un título del catálogo, reproduce el video y completa el reto ALTCHA en comentarios. Las fuentes de video deben autorizar la reproducción desde el navegador.
+
 Abre la web por HTTPS con el certificado de la red local ya confiable. Usa **Instalar Open RTV Colombia** cuando el navegador lo ofrezca. En iPhone o iPad, abre la página en Safari y usa **Compartir → Añadir a pantalla de inicio**.
 
 Después de la primera visita, la PWA guarda la interfaz, el catálogo reciente y una selección de portadas consultadas. Mi Lista sigue disponible sin conexión. La reproducción, la búsqueda en el catálogo remoto y la comunidad necesitan conexión.

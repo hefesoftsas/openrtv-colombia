@@ -2,13 +2,14 @@
   const api = window.RTVC_API;
   const community = window.RTVC_COMMUNITY;
   const device = window.RTVC_DEVICE;
+  const basePath = window.RTVC_WEB_CONFIG.basePath || "/";
   const dialog = document.createElement("dialog");
   dialog.className = "web-watch";
   dialog.setAttribute("aria-labelledby", "web-watch-title");
   dialog.innerHTML = `
     <header class="web-watch-header">
       <button type="button" class="web-quiet" data-close autofocus>← Volver</button>
-      <img src="/assets/openrtv-icon.svg" alt="" width="32" height="32">
+      <img src="${basePath}assets/openrtv-icon.svg" alt="" width="32" height="32">
     </header>
     <div class="web-watch-grid">
       <main class="web-screen">
@@ -575,8 +576,11 @@
     playMedia,
     openTitleComments,
     async shareTitle(title, text, id) {
-      const url = new URL("/", location.href);
-      if (/^[1-9][0-9]{0,8}$/.test(id)) url.pathname = "/titulo/" + id;
+      const url = new URL(basePath, location.href);
+      if (/^[1-9][0-9]{0,8}$/.test(id)) {
+        if (basePath === "/") url.pathname = "/titulo/" + id;
+        else url.searchParams.set("titulo", id);
+      }
       try {
         if (navigator.share) await navigator.share({ title, text, url: url.href });
         else {

@@ -25,7 +25,8 @@
   }));
 
   if ("serviceWorker" in navigator) {
-    const register = () => navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+    const basePath = window.RTVC_WEB_CONFIG?.basePath || "/";
+    const register = () => navigator.serviceWorker.register(basePath + "service-worker.js").catch(() => {});
     window.addEventListener("load", () => {
       if ("requestIdleCallback" in window) requestIdleCallback(register, { timeout: 2200 });
       else setTimeout(register, 900);

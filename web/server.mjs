@@ -3,7 +3,8 @@ import { createSecureServer } from 'node:http2';
 import { createHash } from 'node:crypto';
 import { brotliCompress, gzip, constants } from 'node:zlib';
 import { promisify } from 'node:util';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCatalog, titleId, escapeHtml } from './catalog-server.mjs';
 
@@ -16,6 +17,27 @@ if (envFile) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
+
+function httpsOrigin(value, name) {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || url.protocol !== 'https:' || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(name + ' debe ser un origen HTTPS sin ruta.');
+  }
+  return url.origin;
+}
+
+const [, , command, exportDirectory] = process.argv;
+const exportPages = command === '--export-pages';
+const pagesOrigin = configEnv('WEB_PAGES_ORIGIN');
+const allowedOrigin = pagesOrigin ? httpsOrigin(pagesOrigin, 'OPENRTV_WEB_PAGES_ORIGIN') : '';
+const basePath = exportPages ? configEnv('WEB_PAGES_PATH') : '/';
+if (exportPages && (!exportDirectory || !/^\/(?:[a-z0-9._-]+\/)+$/i.test(basePath || '') ||
+    basePath.split('/').some((segment) => segment === '.' || segment === '..'))) {
+  throw new Error('Indica el directorio de salida y OPENRTV_WEB_PAGES_PATH, por ejemplo /openrtv-colombia/app/.');
+}
+const backendOrigin = exportPages ? httpsOrigin(configEnv('WEB_BACKEND_ORIGIN'), 'OPENRTV_WEB_BACKEND_ORIGIN') : '';
+const assetPath = (path) => basePath + path.slice(1);
 
 const types = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png',
@@ -57,6 +79,18 @@ const assets = new Map(await Promise.all([...compressedFiles, ...publicFiles].ma
   return [path, assetRecord(raw, types[file.split('.').pop()], br, gzip)];
 })));
 const versioned = (path) => path + '?v=' + assets.get(path).version;
+const scripts = [
+  '  <script defer src="/config.js"></script>',
+  '  <script defer src="' + assetPath(versioned('/app.js')) + '"></script>'
+];
+if (exportPages) {
+  const settings = { basePath, backendOrigin, hls: assetPath(versioned('/hls.light.min.js')),
+    altcha: assetPath(versioned('/altcha.js')) };
+  scripts.splice(0, 1,
+    '  <script>window.RTVC_WEB_CONFIG=' + JSON.stringify(settings).replaceAll('<', '\\u003c') + ';</script>',
+    '  <script defer crossorigin="anonymous" src="' + backendOrigin + '/config.js" ' +
+    'onerror="window.RTVC_WEB_CONFIG.offline=true"></script>');
+}
 const page = (await builtFile('index.html')).toString()
   .replace(', maximum-scale=1.0, user-scalable=no', '')
   .replace(' · Reproducción nativa', '')
@@ -66,24 +100,21 @@ const page = (await builtFile('index.html')).toString()
   .replace('</head>', [
     '  <meta name="theme-color" content="#131313" />',
     '  <meta name="apple-mobile-web-app-capable" content="yes" />',
-    '  <link rel="manifest" href="/manifest.webmanifest" />',
-    '  <link rel="apple-touch-icon" href="/icons/openrtv-192.png" />',
-    '  <link rel="icon" type="image/svg+xml" href="/assets/openrtv-icon.svg" />',
+    '  <link rel="manifest" href="' + assetPath('/manifest.webmanifest') + '" />',
+    '  <link rel="apple-touch-icon" href="' + assetPath('/icons/openrtv-192.png') + '" />',
+    '  <link rel="icon" type="image/svg+xml" href="' + assetPath('/assets/openrtv-icon.svg') + '" />',
     '</head>'
   ].join('\n'))
   .replace('<div class="rail-footer">', '<div class="rail-footer">' +
     '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar Open RTV Colombia</button>')
   .replace('<div class="topbar-actions">', '<div class="topbar-actions">' +
     '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar Open RTV Colombia" title="Instalar Open RTV Colombia">↓</button>')
-  .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, [
-    '  <script defer src="/config.js"></script>',
-    '  <script defer src="' + versioned('/app.js') + '"></script>'
-  ].join('\n'));
+  .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, scripts.join('\n'));
 
 const shellFiles = [
   '/', versioned('/app.js'), '/assets/openrtv-icon.svg',
   '/manifest.webmanifest', '/icons/openrtv-192.png'
-];
+].map(assetPath);
 const serviceWorker = await prepare((await builtFile('service-worker.js')).toString().replace(
   '/* __RTVC_SHELL__ */ { version: "dev", files: [] }',
   JSON.stringify({ version: fingerprint(page + shellFiles.join('|')), files: shellFiles })
@@ -97,7 +128,7 @@ function sendStatic(req, res, asset, cache, robots, status = 200) {
     'X-Content-Type-Options': 'nosniff'
   };
   if (robots) headers['X-Robots-Tag'] = robots;
-  if (asset.br) headers.Vary = 'Accept-Encoding';
+  if (asset.br) res.appendHeader('Vary', 'Accept-Encoding');
   if (req.headers['if-none-match']?.split(/,\s*/).includes(asset.etag)) {
     res.writeHead(304, headers);
     res.end();
@@ -295,6 +326,11 @@ async function handleRequest(req, res) {
   } catch {
     return send(400, 'text/plain', 'Solicitud inválida');
   }
+  if (allowedOrigin && (url.pathname === '/config.js' || url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/proxy/'))) {
+    res.setHeader('Vary', 'Origin');
+    if (req.headers.origin === allowedOrigin) res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  }
   const robots = publicOrigin ? undefined : 'noindex, nofollow';
   if (url.pathname === '/' || url.pathname.startsWith('/titulo/')) {
     const id = titleId(url.pathname === '/' ? url.searchParams.get('titulo') : url.pathname.slice(8));
@@ -351,7 +387,8 @@ async function handleRequest(req, res) {
     return send(503, 'application/json', '{"error":"Verificación no disponible"}', 'no-store');
   }
   if (url.pathname === '/config.js') {
-    return send(200, types.js, 'window.RTVC_WEB_CONFIG = ' + JSON.stringify({ ...config, artwork: catalog.snapshot()?.artwork }) + ';', 'no-store');
+    const settings = JSON.stringify({ ...config, artwork: catalog.snapshot()?.artwork });
+    return send(200, types.js, 'window.RTVC_WEB_CONFIG = {...' + settings + ', ...window.RTVC_WEB_CONFIG};', 'no-store');
   }
   if (['/proxy/imdb-suggest', '/proxy/rotten-tomatoes'].includes(url.pathname)) {
     const data = await metadata(url).catch(() => null);
@@ -363,20 +400,34 @@ async function handleRequest(req, res) {
   return sendStatic(req, res, asset, cache);
 }
 
-const certFile = configEnv('WEB_TLS_CERT');
-const keyFile = configEnv('WEB_TLS_KEY');
-if (Boolean(certFile) !== Boolean(keyFile)) {
-  throw new Error('Configura ambos archivos TLS para servir Open RTV Colombia por HTTPS.');
+if (exportPages) {
+  const manifest = JSON.parse(assets.get('/manifest.webmanifest').raw.toString());
+  manifest.id = manifest.scope = manifest.start_url = basePath;
+  manifest.icons.forEach((icon) => { icon.src = assetPath(icon.src); });
+  const files = new Map([...assets].map(([path, asset]) => [path, asset.raw]));
+  files.set('/index.html', (await blankHome).raw);
+  files.set('/service-worker.js', serviceWorker.raw);
+  files.set('/manifest.webmanifest', JSON.stringify(manifest));
+  await Promise.all([...files].map(async ([path, content]) => {
+    const target = join(exportDirectory, path.slice(1));
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, content);
+  }));
+} else {
+  const certFile = configEnv('WEB_TLS_CERT');
+  const keyFile = configEnv('WEB_TLS_KEY');
+  if (Boolean(certFile) !== Boolean(keyFile)) {
+    throw new Error('Configura ambos archivos TLS para servir Open RTV Colombia por HTTPS.');
+  }
+  const tls = certFile && {
+    cert: await readFile(certFile),
+    key: await readFile(keyFile),
+    minVersion: 'TLSv1.2'
+  };
+  const server = tls ? createSecureServer({ ...tls, allowHTTP1: true }, handleRequest) : createHttpServer(handleRequest);
+  const host = configEnv('WEB_HOST') || '127.0.0.1';
+  const port = Number(process.env.PORT || 4173);
+  const scheme = tls ? 'https://' : 'http://';
+  void catalog.refresh();
+  server.listen(port, host, () => console.log('Open RTV Colombia Web · ' + scheme + host + ':' + server.address().port));
 }
-
-const tls = certFile && {
-  cert: await readFile(certFile),
-  key: await readFile(keyFile),
-  minVersion: 'TLSv1.2'
-};
-const server = tls ? createSecureServer({ ...tls, allowHTTP1: true }, handleRequest) : createHttpServer(handleRequest);
-const host = configEnv('WEB_HOST') || '127.0.0.1';
-const port = Number(process.env.PORT || 4173);
-const scheme = tls ? 'https://' : 'http://';
-void catalog.refresh();
-server.listen(port, host, () => console.log('Open RTV Colombia Web · ' + scheme + host + ':' + server.address().port));

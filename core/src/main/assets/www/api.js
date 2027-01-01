@@ -2,7 +2,8 @@
 (function () {
   "use strict";
 
-  const METADATA_PROXY = window.RTVC_WEB_CONFIG ? "" : "https://appassets.androidplatform.net";
+  const web = window.RTVC_WEB_CONFIG;
+  const METADATA_PROXY = web ? web.backendOrigin || "" : "https://appassets.androidplatform.net";
   const PROVIDERS_KEY = "andes_providers_v1";
   const CACHE_TTL_MS = 15 * 60 * 1000;
   const STALE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -1157,7 +1158,7 @@
       cachedBaseHls = safeMediaUrl(provider.baseUrlHls);
     }
     const officialHome = `${cmsBase}/api/v1/taxonomy_term/secciones/74`;
-    const webHome = window.RTVC_WEB_CONFIG?.home;
+    const webHome = web?.home && (web.backendOrigin || "") + web.home;
     const data = webHome
       ? await fetchJson(webHome, null, true).catch(() => fetchJson(officialHome, null, true))
       : await fetchJson(officialHome, null, true);

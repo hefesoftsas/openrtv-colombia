@@ -3,7 +3,10 @@
 
   const API = window.RTVC_API;
   const web = window.RTVC_WEB_CONFIG;
-  const webArtwork = web?.artwork || JSON.parse(document.querySelector('meta[name="rtvc-artwork"]')?.content || "{}");
+  const artwork = web?.artwork || JSON.parse(document.querySelector('meta[name="rtvc-artwork"]')?.content || "{}");
+  const webArtwork = web?.backendOrigin ? Object.fromEntries(Object.entries(artwork).map(
+    ([source, path]) => [source, new URL(path, web.backendOrigin).href]
+  )) : artwork;
   let HlsLib = window.Hls || null;
   let hlsLoadPromise = null;
   function loadHlsLib() {
@@ -3017,7 +3020,7 @@
         </div>`;
     } else if (obState.step === 2) {
       body = `
-        <h2 class="ob-title" style="font-size:24px;">Complementos estilo Stremio</h2>
+        <h2 class="ob-title" style="font-size:24px;">Complementos modulares</h2>
         <p class="ob-text">Open RTV Colombia no incluye catálogos de terceros preinstalados. Agrega únicamente los complementos externos a los que tengas acceso legal.</p>
         <div class="ob-features">
           <div class="ob-feature">

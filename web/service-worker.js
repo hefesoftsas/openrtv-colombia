@@ -1,5 +1,6 @@
 const { version, files } = /* __RTVC_SHELL__ */ { version: "dev", files: [] };
-const prefix = "openrtv-shell-";
+const basePath = new URL(self.registration.scope).pathname;
+const prefix = basePath === "/" ? "openrtv-shell-" : "openrtv:" + basePath + ":shell:";
 const cacheName = prefix + version;
 const assets = new Set(files);
 const artworkCache = "openrtv-catalog-art";
@@ -24,7 +25,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     await cache.addAll(files);
-    const home = await cache.match("/");
+    const home = await cache.match(basePath);
     const html = await home.text();
     const pictures = new Set(html.match(/\/artwork\/[0-9a-f]{20}/g) || []);
     await Promise.allSettled([...pictures].map(async (path) => {
@@ -55,9 +56,10 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate" && (url.pathname === "/" || /^\/titulo\/[1-9]\d{0,8}$/.test(url.pathname))) {
-    event.respondWith(fetch(request).catch(async () => (await caches.match("/", { cacheName })) || Response.error()));
-  } else if (url.pathname === "/config.js") {
+  if (request.mode === "navigate" && (url.pathname === basePath ||
+      (basePath === "/" && /^\/titulo\/[1-9]\d{0,8}$/.test(url.pathname)))) {
+    event.respondWith(fetch(request).catch(async () => (await caches.match(basePath, { cacheName })) || Response.error()));
+  } else if (url.pathname === basePath + "config.js") {
     event.respondWith(fetch(request).catch(() => new Response(
       'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true};',
       { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } }

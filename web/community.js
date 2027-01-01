@@ -1,5 +1,5 @@
 (() => {
-  const { supabaseUrl, publicKey, altcha } = window.RTVC_WEB_CONFIG;
+  const { supabaseUrl, publicKey, altcha, backendOrigin = "" } = window.RTVC_WEB_CONFIG;
   let widgetModule;
   const loadWidget = () => widgetModule ||= import(altcha).catch((error) => {
     widgetModule = null;
@@ -67,7 +67,7 @@
     input.rows = 2;
     label.htmlFor = input.id;
     const captcha = document.createElement("altcha-widget");
-    captcha.setAttribute("challengeurl", "/api/comment-challenge");
+    captcha.setAttribute("challengeurl", backendOrigin + "/api/comment-challenge");
     captcha.setAttribute("workers", "2");
     captcha.setAttribute("refetchonexpire", "false");
     captcha.setAttribute("strings", JSON.stringify({
