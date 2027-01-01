@@ -109,11 +109,11 @@ const page = (await builtFile('index.html')).toString()
   ].join('\n'))
   .replace('<div class="rail-footer">', '<div class="rail-footer">' +
     '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar Open RTV Colombia</button>' +
-    '<button class="rail-btn web-news-button" type="button" data-news-notifications hidden aria-haspopup="dialog">' +
+    '<button class="rail-btn web-news-button" type="button" data-news-notifications hidden>' +
     bell + '<span class="rail-label">Notificaciones</span></button>')
   .replace('<div class="topbar-actions">', '<div class="topbar-actions">' +
     '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar Open RTV Colombia" title="Instalar Open RTV Colombia">↓</button>' +
-    '<button class="icon-btn web-news-button" type="button" data-news-notifications hidden aria-label="Notificaciones" aria-haspopup="dialog">' + bell + '</button>')
+    '<button class="icon-btn web-news-button" type="button" data-news-notifications hidden aria-label="Notificaciones">' + bell + '</button>')
   .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, scripts.join('\n'));
 
 const shellFiles = [

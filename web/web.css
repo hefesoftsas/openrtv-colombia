@@ -24,19 +24,50 @@ html:not(.web-voice) [data-action="voice-search"] { display: none !important; }
   .mobile-topbar:has(.web-install:not([hidden])):has(.web-news-button:not([hidden])) .brand-name { display: none; }
 }
 .web-news-button[hidden] { display: none !important; }
-.web-news-dialog {
-  width: min(calc(100% - 32px), 420px);
-  padding: clamp(16px, 5vw, 26px);
+.web-news-panel {
+  position: fixed;
+  z-index: 75;
+  width: min(calc(100% - 24px), 300px);
+  padding: 12px 14px;
   border: 1px solid var(--web-border);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--web-panel);
   color: var(--web-text);
+  box-shadow: 0 10px 26px #0007;
 }
-.web-news-dialog::backdrop { background: #060a13cc; }
-.web-news-dialog h2 { margin: 0 0 8px; font-size: 1.25rem; }
-.web-news-dialog p { margin: 0 0 12px; line-height: 1.5; }
-.web-news-status { color: var(--web-muted); }
-.web-news-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.web-news-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.web-news-setting h2 { margin: 0; font-size: 1rem; }
+.web-news-setting p, .web-news-status { color: var(--web-muted); font-size: .8125rem; line-height: 1.45; }
+.web-news-setting p { margin: 3px 0 0; }
+.web-news-status { margin: 8px 0 0; }
+.web-news-switch {
+  flex: 0 0 48px;
+  height: 44px;
+  position: relative;
+  color: var(--web-text);
+  border-radius: 10px;
+}
+.web-news-switch::before, .web-news-switch::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.web-news-switch::before {
+  inset: 10px 0;
+  border: 1px solid #687c91;
+  border-radius: 999px;
+  background: #243347;
+}
+.web-news-switch::after {
+  inset: 14px auto auto 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.web-news-switch[aria-checked="true"]::before { background: var(--web-accent); border-color: transparent; }
+.web-news-switch[aria-checked="true"]::after { left: 27px; color: #10273a; }
+.web-news-switch:disabled { opacity: .55; }
 .bottom-nav { grid-template-columns: repeat(4, 1fr); }
 .web-downloads-enabled .bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .web-downloads-enabled .dl-privacy-card {
