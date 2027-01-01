@@ -62,6 +62,8 @@
 
   const ICONS = {
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+    preview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path fill="currentColor" stroke="none" d="M10 8.5v7l6-3.5z"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
@@ -1012,7 +1014,7 @@
     if (automatic && (!heroVisible || reducePreviewMotion.matches || navigator.connection?.saveData ||
         !card.previewVideoUrl || webPreviewsPlayed.has(key))) return;
     webPreviewsPlayed.add(key);
-    const label = button.querySelector("span");
+    const label = button.querySelector(".hero-action-label");
     const feedback = hero.querySelector(".web-preview-status");
     previewEngine.play(video, card, automatic ? 3000 : 0, {
       directUrl: API.safeMediaUrl(card.previewVideoUrl),
@@ -1020,9 +1022,12 @@
       onState: (status) => {
         if (!video.isConnected) return;
         hero.classList.toggle("web-preview-playing", status === "playing");
-        if (status === "loading") label.textContent = "Cancelar avance";
-        else if (status === "playing") label.textContent = "Detener avance";
-        else label.textContent = "Ver avance";
+        const active = status === "loading" || status === "playing";
+        const action = status === "loading" ? "Cancelar avance" : status === "playing" ? "Detener avance" : "Ver avance";
+        label.textContent = action;
+        button.setAttribute("aria-label", action);
+        button.title = action;
+        button.querySelector("svg").outerHTML = active ? ICONS.stop : ICONS.preview;
         feedback.textContent = status === "unavailable" && !automatic ? "El avance no está disponible." : "";
       }
     });
@@ -1039,6 +1044,7 @@
     const k = registerCard(item);
     const saved = getProgress(item.id);
     const inList = isInMyList(item);
+    const listAction = inList ? "Quitar de Mi Lista" : "Agregar a Mi Lista";
     const rawImg = item.backdropUrl || item.posterUrl || "";
     const safeMobile = web && API.safeMediaUrl(item.mobileBackdropUrl);
     const mobileImage = webArtwork[safeMobile] || safeMobile;
@@ -1081,13 +1087,14 @@
           <button class="btn btn-primary" data-action="hero-play" data-card-key="${esc(k)}">
             ${ICONS.play} ${saved && !saved.completed && saved.positionMs > 5000 ? `Continuar ${formatMs(saved.positionMs)}` : "Reproducir"}
           </button>
-          <button class="btn btn-secondary" data-action="open-card" data-card-key="${esc(k)}">
-            ${ICONS.info} Detalles
+          <button class="btn btn-secondary hero-secondary" data-action="open-card" data-card-key="${esc(k)}" aria-label="Detalles" title="Detalles">
+            ${ICONS.info} <span class="hero-action-label">Detalles</span>
           </button>
           ${web && item.mediaType !== "audio" && !item.isLive
-            ? `<button type="button" class="btn btn-secondary web-hero-preview" data-action="hero-preview" data-card-key="${esc(k)}">${ICONS.play} <span>Ver avance</span></button>`
+            ? `<button type="button" class="btn btn-secondary hero-secondary web-hero-preview" data-action="hero-preview"
+                data-card-key="${esc(k)}" aria-label="Ver avance" title="Ver avance">${ICONS.preview} <span class="hero-action-label">Ver avance</span></button>`
             : ""}
-          <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="${inList ? "En Mi Lista" : "Agregar a Mi Lista"}">
+          <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="${listAction}" title="${listAction}">
             ${inList ? ICONS.check : ICONS.plus}
           </button>
           ${web ? "" : `<button class="btn btn-ghost btn-icon" data-action="toggle-mute" aria-label="Silenciar o activar audio">
@@ -1097,7 +1104,8 @@
         ${web ? '<p class="web-preview-status" role="status"></p>' : ""}
       </div>
       <div class="hero-dots">
-        ${state.heroItems.map((_, i) => `<button class="hero-dot${i === state.heroIndex ? " active" : ""}" data-action="hero-dot" data-idx="${i}" aria-label="Destacado ${i + 1}">${i === state.heroIndex ? '<span class="hero-dot-fill"></span>' : ""}</button>`).join("")}
+        ${state.heroItems.map((_, i) => `<button class="hero-dot${i === state.heroIndex ? " active" : ""}" data-action="hero-dot" data-idx="${i}"
+          aria-label="Destacado ${i + 1}" ${i === state.heroIndex ? 'aria-current="true"' : ""}>${i === state.heroIndex ? '<span class="hero-dot-fill"></span>' : ""}</button>`).join("")}
       </div>`;
 
     lastHeroBackdrop = imgSrc;
@@ -2790,8 +2798,10 @@
       const nextIdx = Number(btn.dataset.idx) || 0;
       if (nextIdx !== state.heroIndex) {
         const dir = nextIdx > state.heroIndex ? 1 : -1;
+        const restoreFocus = btn.matches(":focus-visible");
         state.heroIndex = nextIdx;
         renderHero({ animate: true, dir });
+        if (restoreFocus) appContent.querySelector('.hero-dot[aria-current="true"]')?.focus({ preventScroll: true });
       }
     } else if (action === "toggle-mute") {
       state.previewMuted = !state.previewMuted;
@@ -2807,6 +2817,9 @@
       if (card) {
         const added = toggleMyList(card);
         btn.innerHTML = added ? ICONS.check : ICONS.plus;
+        const label = added ? "Quitar de Mi Lista" : "Agregar a Mi Lista";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
       }
     } else if (action === "play-live") {
       playLiveChannel(state.liveChannels[Number(btn.dataset.idx)]);

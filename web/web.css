@@ -477,7 +477,17 @@ button { user-select: none; }
 }
 @media (max-width: 767px) {
   .hero { height: clamp(440px, 58svh, 570px); }
-  .hero-content { bottom: 53px; }
+  .hero-content { bottom: 56px; }
+  .hero-actions:has([data-action="hero-play"]) { flex-wrap: nowrap; }
+  .hero-actions [data-action="hero-play"] { min-width: 0; padding-inline: 12px; white-space: normal; }
+  .hero-actions .btn-icon, .hero-actions .hero-secondary { flex: 0 0 44px; }
+  .hero-actions .hero-secondary {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .hero-actions .hero-action-label { display: none; }
+  .hero-dot { min-width: 36px; min-height: 40px; }
   .hero-scrim {
     background: linear-gradient(0deg, var(--bg-main), #09121ded 17%, #09121d8c 55%, #09121d18 78%, #09121d8c);
   }
