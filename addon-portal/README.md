@@ -6,8 +6,8 @@ Esta carpeta vive **fuera** de los APKs de Android y Android TV para que **Open 
 
 El workflow [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) publica automáticamente esta carpeta en:
 
-- **Portal interactivo (Móvil / Tablet y Android TV):** `https://chibchombiano26.github.io/rtvcplay-android-tv/`
-- **Manifiesto directo:** `https://chibchombiano26.github.io/rtvcplay-android-tv/manifests/medios-publicos-co.json`
+- **Portal interactivo (Móvil / Tablet y Android TV):** `https://hefesoftsas.github.io/openrtv-colombia/`
+- **Manifiesto directo:** `https://hefesoftsas.github.io/openrtv-colombia/manifests/medios-publicos-co.json`
 
 La página incluye selector **Móvil / Tablet** (`com.openrtv.colombia.mobile`) vs **Android TV** (`com.openrtv.colombia.tv`), autodetección de TV (`?target=tv` o User-Agent) y botón para copiar la URL directa del manifiesto para Android TV.
 

@@ -11,7 +11,7 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
 | `:tv` (`tv/`) | App Android para **Android TV / Google TV** (`com.openrtv.colombia.tv`) con navegación D-pad y reproductor profesional | APK / AAB en `dist/` |
 | `web/` | Cliente **Web / PWA** compilado con Bun y servido por Node.js (HTTP/2 con TLS, Brotli/gzip, SEO y reto ALTCHA) | `web/build/` + servidor `node server.mjs` |
 | `desktop/` | App de **Escritorio** con Tauri 2 + sidecar de Bun para **macOS, Windows y Linux** | `.dmg`, `.app`, `.exe` (NSIS), `.deb`, `.AppImage` |
-| `addon-portal/` | **Configurador web externo** estilo Stremio/Torrentio para **Android y Android TV** con enlaces `openrtv://install?config=...` (vive fuera del APK) | [GitHub Pages](https://chibchombiano26.github.io/rtvcplay-android-tv/) |
+| `addon-portal/` | **Configurador web externo** estilo Stremio/Torrentio para **Android y Android TV** con enlaces `openrtv://install?config=...` (vive fuera del APK) | [GitHub Pages](https://hefesoftsas.github.io/openrtv-colombia/) |
 | `supabase/` | **6 migraciones SQL** (esquema privado `rtvc_private`, RLS, RPCs `SECURITY DEFINER`, `pg_cron` y ALTCHA) — ver [`supabase/README.md`](supabase/README.md) | Backend opcional de comunidad |
 
 ## Requisitos previos
@@ -141,8 +141,8 @@ Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
 ### 5. Portal configurador de complementos (`addon-portal/`)
 
 El portal web vive **fuera** de los APKs y se publica automáticamente en GitHub Pages mediante [`.github/workflows/pages.yml`](.github/workflows/pages.yml):
-- Portal interactivo (Móvil / Tablet y Android TV): `https://chibchombiano26.github.io/rtvcplay-android-tv/`
-- Manifiesto directo (usado por *Auto-configurar 1 clic* en TV): `https://chibchombiano26.github.io/rtvcplay-android-tv/manifests/medios-publicos-co.json`
+- Portal interactivo (Móvil / Tablet y Android TV): `https://hefesoftsas.github.io/openrtv-colombia/`
+- Manifiesto directo (usado por *Auto-configurar 1 clic* en TV): `https://hefesoftsas.github.io/openrtv-colombia/manifests/medios-publicos-co.json`
 
 Para alojar tu propio fork, publica `addon-portal/` en GitHub Pages o Cloudflare Pages y compila con `OPENRTV_ADDON_PORTAL_URL`. Consulta [`addon-portal/README.md`](addon-portal/README.md).
 
