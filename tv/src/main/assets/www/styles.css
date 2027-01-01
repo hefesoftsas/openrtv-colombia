@@ -390,7 +390,7 @@ body.kids-mode .kids-banner {
   opacity: 0;
   transition: opacity 450ms ease;
   pointer-events: none;
-  z-index: 0;
+  z-index: 1;
 }
 
 .preview-video.playing,
@@ -2129,6 +2129,9 @@ body.kids-mode .kids-banner {
 }
 #tv-addon-modal {
   z-index: 360;
+}
+#exit-modal {
+  z-index: 380;
 }
 
 .tv-ob-card,

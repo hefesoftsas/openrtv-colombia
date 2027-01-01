@@ -212,12 +212,13 @@
       };
       videoEl.onended = playOnce ? finishPreview : null;
 
-      videoEl.onplaying = () => {
+      const markPlaying = () => {
         if (myToken !== this.token) return;
         clearTimeout(this.startupTimer);
         videoEl.classList.add("playing");
         if (pillEl) pillEl.classList.add("visible");
       };
+      videoEl.onplaying = markPlaying;
 
       const useAlternative = () => {
         if (myToken !== this.token) return;
@@ -255,8 +256,15 @@
 
       const playDirect = (url, isHls) => {
         sourceActive = true;
+        videoEl.preload = "auto";
         videoEl.loop = !playOnce && !isHls;
-        videoEl.ontimeupdate = isHls ? handleExcerptLimit : null;
+        videoEl.ontimeupdate = () => {
+          if (myToken !== this.token) return;
+          if (!videoEl.paused && videoEl.currentTime > 0.05 && !videoEl.classList.contains("playing")) {
+            markPlaying();
+          }
+          if (isHls) handleExcerptLimit();
+        };
         videoEl.onloadedmetadata = isHls ? seekStart : null;
         videoEl.src = url;
         watchStartup();
@@ -282,9 +290,11 @@
           attemptedMp4 = true;
           playDirect(src.url, false);
         } else if (window.Hls && window.Hls.isSupported()) {
+          videoEl.preload = "auto";
           const hls = new window.Hls({
-            startLevel: -1,
+            startLevel: 0,
             capLevelToPlayerSize: true,
+            startPosition: playbackStart > 0 ? playbackStart : -1,
             maxBufferLength: 6,
             maxMaxBufferLength: 10,
             maxBufferSize: 12 * 1000 * 1000,
@@ -292,13 +302,18 @@
             enableWorker: false
           });
           this.hls = hls;
-          videoEl.ontimeupdate = handleExcerptLimit;
+          videoEl.ontimeupdate = () => {
+            if (myToken !== this.token) return;
+            if (!videoEl.paused && videoEl.currentTime > 0.05 && !videoEl.classList.contains("playing")) {
+              markPlaying();
+            }
+            handleExcerptLimit();
+          };
           hls.on(window.Hls.Events.MEDIA_ATTACHED, () => {
             if (this.hls === hls && myToken === this.token) hls.loadSource(src.url);
           });
           hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
             if (this.hls !== hls || myToken !== this.token) return;
-            seekStart();
             this._playWithFallback(videoEl, myToken, useAlternative);
           });
           hls.on(window.Hls.Events.ERROR, (_, data) => {
@@ -2495,7 +2510,7 @@
     exitModal.classList.remove("open");
     state.focus.zone = state.focus.returnZone || "rail";
     applyFocus();
-    if (state.tab === "inicio" && state.spotlightCard) {
+    if (!isAnyModalOpen() && state.tab === "inicio" && state.spotlightCard) {
       previewEngine.schedule(state.spotlightCard, "hero", 900);
     }
   }
@@ -2568,6 +2583,12 @@
     applyFocus();
   }
 
+  function focusTvOnboardingPrimary() {
+    const els = getOverlayFocusables(tvOnboardingModal);
+    const primaryIdx = els.findIndex((el) => el.classList.contains("btn-primary") && !el.disabled);
+    tvObState.focusIdx = primaryIdx >= 0 ? primaryIdx : 0;
+  }
+
   function openTvOnboarding(startStep) {
     previewEngine.stop();
     const pState = API.getProviderState();
@@ -2582,6 +2603,7 @@
     tvOnboardingModal.classList.add("open");
     state.focus.zone = "onboarding";
     renderTvOnboarding();
+    focusTvOnboardingPrimary();
     applyFocus();
   }
 
@@ -2607,7 +2629,7 @@
         </div>`;
     } else if (tvObState.step === 2) {
       body = `
-        <h2 class="tv-ob-title" style="font-size:24px;">Complementos estilo Stremio</h2>
+        <h2 class="tv-ob-title" style="font-size:24px;">Complementos modulares</h2>
         <p class="tv-ob-text">Open RTV Colombia TV se distribuye sin catálogos de terceros preinstalados. Agrega únicamente las fuentes autorizadas que elijas.</p>
         <div class="tv-ob-features">
           <div class="tv-ob-feature"><strong>1 · Auto-configurar</strong><span>Activa catálogo bajo demanda, pódcast y 5 canales en vivo con un solo clic.</span></div>
@@ -2660,9 +2682,9 @@
     tvOnboardingContent.innerHTML = `<div class="tv-ob-dots">${dots}</div>${body}`;
 
     const nextBtn = document.getElementById("tv-ob-next");
-    if (nextBtn) nextBtn.addEventListener("click", () => { tvObState.step++; tvObState.focusIdx = 0; tvObState.error = ""; renderTvOnboarding(); applyFocus(); });
+    if (nextBtn) nextBtn.addEventListener("click", () => { tvObState.step++; tvObState.error = ""; renderTvOnboarding(); focusTvOnboardingPrimary(); applyFocus(); });
     const prevBtn = document.getElementById("tv-ob-prev");
-    if (prevBtn) prevBtn.addEventListener("click", () => { tvObState.step = Math.max(1, tvObState.step - 1); tvObState.focusIdx = 0; tvObState.error = ""; renderTvOnboarding(); applyFocus(); });
+    if (prevBtn) prevBtn.addEventListener("click", () => { tvObState.step = Math.max(1, tvObState.step - 1); tvObState.error = ""; renderTvOnboarding(); focusTvOnboardingPrimary(); applyFocus(); });
     const cancelBtn = document.getElementById("tv-ob-cancel");
     if (cancelBtn) cancelBtn.addEventListener("click", closeTvOnboarding);
     const acceptBtn = document.getElementById("tv-ob-accept");
@@ -2673,8 +2695,8 @@
         API.saveProviderState(st);
         tvObState.termsAccepted = true;
         tvObState.step = 4;
-        tvObState.focusIdx = 0;
         renderTvOnboarding();
+        focusTvOnboardingPrimary();
         applyFocus();
       });
     }
@@ -3238,6 +3260,10 @@
       setBusy(false);
       return true;
     }
+    if (exitModal.classList.contains("open")) {
+      closeExitDialog();
+      return true;
+    }
     if (tvAddonModal.classList.contains("open")) {
       closeTvAddonModal();
       return true;
@@ -3249,9 +3275,9 @@
     if (tvOnboardingModal.classList.contains("open")) {
       if (tvObState.step > 1) {
         tvObState.step--;
-        tvObState.focusIdx = 0;
         tvObState.error = "";
         renderTvOnboarding();
+        focusTvOnboardingPrimary();
         applyFocus();
         return true;
       }
@@ -3260,10 +3286,6 @@
         return true;
       }
       openExitDialog();
-      return true;
-    }
-    if (exitModal.classList.contains("open")) {
-      closeExitDialog();
       return true;
     }
     if (detailModal.classList.contains("open")) {

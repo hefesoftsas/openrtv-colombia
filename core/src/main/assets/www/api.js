@@ -922,6 +922,16 @@
 
   let cachedBaseHls = window.RTVC_WEB_CONFIG?.provider?.baseUrlHls || "";
 
+  function resolveBaseUrlHls() {
+    if (cachedBaseHls && cachedBaseHls.includes("[node:field_asset_id]")) return cachedBaseHls;
+    const p = getActiveProvider();
+    if (p && p.baseUrlHls && p.baseUrlHls.includes("[node:field_asset_id]")) {
+      cachedBaseHls = safeMediaUrl(p.baseUrlHls);
+      return cachedBaseHls;
+    }
+    return cachedBaseHls || "";
+  }
+
   function buildDemoHome() {
     return {
       providerId: "demo_cc",
@@ -1095,7 +1105,7 @@
     }
 
     const active = getActiveProvider();
-    return { providerId: active ? active.id : "", hero, rows, baseUrlHls: cachedBaseHls };
+    return { providerId: active ? active.id : "", hero, rows, baseUrlHls: resolveBaseUrlHls() };
   }
 
   async function getHome(force) {
@@ -1131,6 +1141,7 @@
     const cmsBase = getActiveCmsBaseUrl();
     if (!cmsBase) return { hero: [], rows: [], baseUrlHls: "", noProvider: true };
     const memKey = cacheKeyForProvider("home_norm");
+    resolveBaseUrlHls();
 
     if (!force) {
       const freshNorm = readHomeNormCache(CACHE_TTL_MS);
@@ -1597,7 +1608,7 @@
       related,
       techSheet,
       geoblocked,
-      baseUrlHls: cachedBaseHls,
+      baseUrlHls: resolveBaseUrlHls(),
       cmsBaseUrl: cmsBase
     };
   }
@@ -2484,7 +2495,11 @@
       if (detail.previewVideoUrl) {
         card.previewVideoUrl = detail.previewVideoUrl;
       }
-      const hlsBase = detail.baseUrlHls || cachedBaseHls;
+      let hlsBase = detail.baseUrlHls || resolveBaseUrlHls();
+      if (!hlsBase && getActiveCmsBaseUrl()) {
+        const cfg = await getConfig().catch(() => null);
+        hlsBase = (cfg && cfg.baseUrlHls) || resolveBaseUrlHls();
+      }
       const backdropUrl = detail.backdropUrl || card.backdropUrl || "";
       const synopsis = detail.synopsis || "";
       const rating = detail.rating || "";
@@ -2496,7 +2511,7 @@
           url: safeMediaUrl(detail.streamUrl),
           startSeconds: 0,
           maxSeconds: 20,
-          hasAudio: false,
+          hasAudio: true,
           backdropUrl,
           synopsis,
           rating,
@@ -2540,7 +2555,7 @@
       ) {
         try {
           const epAid = await getEpisodeAssetId(detail.seasons[0].episodes[0].videoNodeId);
-          if (epAid) {
+          if (epAid && hlsBase) {
             return {
               type: "hls",
               url: safeMediaUrl(hlsBase.replace("[node:field_asset_id]", epAid)),
@@ -2602,7 +2617,7 @@
     getRottenTomatoes,
     clearCache,
     safeMediaUrl,
-    getBaseUrlHls: () => cachedBaseHls,
+    getBaseUrlHls: resolveBaseUrlHls,
     getProviderState: readProviderState,
     saveProviderState,
     getActiveProvider,

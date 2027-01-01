@@ -361,6 +361,9 @@
     hls: null,
     videoEl: null,
     token: 0,
+    startupTimer: null,
+    activeHasAudio: false,
+    lastCard: null,
     stop() {
       this.token++;
       if (heroPreviewTimer) {
@@ -371,12 +374,22 @@
         clearTimeout(previewMaxTimer);
         previewMaxTimer = null;
       }
+      if (this.startupTimer) {
+        clearTimeout(this.startupTimer);
+        this.startupTimer = null;
+      }
       if (this.hls) {
         try { this.hls.destroy(); } catch (_) {}
         this.hls = null;
       }
       if (this.videoEl) {
         try {
+          this.videoEl.muted = true;
+          this.videoEl.onplaying = null;
+          this.videoEl.ontimeupdate = null;
+          this.videoEl.onloadedmetadata = null;
+          this.videoEl.onerror = null;
+          this.videoEl.onended = null;
           this.videoEl.pause();
           this.videoEl.removeAttribute("src");
           this.videoEl.load();
@@ -384,6 +397,7 @@
         } catch (_) {}
         this.videoEl = null;
       }
+      this.activeHasAudio = false;
     },
     pause() {
       if (this.videoEl) {
@@ -393,79 +407,179 @@
     resume() {
       if (this.videoEl && !document.hidden && heroVisible) {
         try {
-          this.videoEl.muted = state.previewMuted;
+          this.videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
           this.videoEl.play().catch(() => {});
         } catch (_) {}
       }
     },
+    _playWithFallback(videoEl, myToken, onFailure) {
+      videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
+      Promise.resolve(videoEl.play()).catch((error) => {
+        if (myToken !== this.token || (error && error.name === "AbortError")) return;
+        if (videoEl.muted) {
+          onFailure();
+          return;
+        }
+        videoEl.muted = true;
+        Promise.resolve(videoEl.play()).catch((retryError) => {
+          if (myToken === this.token && (!retryError || retryError.name !== "AbortError")) onFailure();
+        });
+      });
+    },
     async play(videoEl, card, delayMs = 900) {
       this.stop();
       if (!videoEl || !card || card.mediaType === "audio" || card.isLive) return;
+      this.lastCard = card;
       const myToken = this.token;
       heroPreviewTimer = setTimeout(async () => {
         if (myToken !== this.token || !videoEl.isConnected || document.hidden) return;
-        const src = await API.getPreviewSource(card).catch(() => null);
+        const src = await API.getPreviewSource(card, { preferAudio: !state.previewMuted }).catch(() => null);
         if (myToken !== this.token || !src || !src.url || !videoEl.isConnected) return;
         this.videoEl = videoEl;
-        videoEl.muted = src.hasAudio ? state.previewMuted : true;
+        this.activeHasAudio = Boolean(src.hasAudio);
+        videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
         videoEl.playsInline = true;
-        const maxMs = Math.min(16000, ((src.maxSeconds || 16) * 1000));
-        if (web) videoEl.addEventListener("ended", () => {
-          if (myToken === this.token) this.stop();
-        }, { once: true });
-        const onReady = () => {
+        videoEl.preload = "auto";
+        videoEl.classList.remove("playing");
+
+        const playbackStart = Number(src.startSeconds) || 0;
+        const maxMs = Math.min(16000, ((Number(src.maxSeconds) || 16) * 1000));
+        const nativeHls = src.type === "hls" && Boolean(videoEl.canPlayType("application/vnd.apple.mpegurl"));
+        let attemptedNative = false;
+        let attemptedMp4 = false;
+        let sourceActive = false;
+
+        const markPlaying = () => {
           if (myToken !== this.token) return;
-          if (src.startSeconds && videoEl.duration > src.startSeconds + 8) {
-            try { videoEl.currentTime = src.startSeconds; } catch (_) {}
+          if (this.startupTimer) {
+            clearTimeout(this.startupTimer);
+            this.startupTimer = null;
           }
-          videoEl.play().then(() => {
-            if (myToken === this.token) {
-              videoEl.classList.add("playing");
+          if (!videoEl.classList.contains("playing")) {
+            videoEl.classList.add("playing");
+            if (!previewMaxTimer) {
               previewMaxTimer = setTimeout(() => {
                 if (myToken === this.token) this.stop();
               }, maxMs);
             }
-          }).catch(() => {
-            videoEl.muted = true;
-            videoEl.play().then(() => {
-              if (myToken === this.token) {
-                videoEl.classList.add("playing");
-                previewMaxTimer = setTimeout(() => {
-                  if (myToken === this.token) this.stop();
-                }, maxMs);
-              }
-            }).catch(() => {});
-          });
-        };
-        if (src.type === "hls") {
-          const Hls = await loadHlsLib();
-          if (myToken !== this.token || !videoEl.isConnected) return;
-          if (Hls && Hls.isSupported()) {
-            const hls = new Hls({
-              capLevelToPlayerSize: true,
-              startLevel: 0,
-              autoLevelCapping: 1,
-              maxBufferLength: 4,
-              maxMaxBufferLength: 6,
-              maxBufferSize: 4 * 1024 * 1024,
-              backBufferLength: 0,
-              enableWorker: false
-            });
-            this.hls = hls;
-            hls.loadSource(src.url);
-            hls.attachMedia(videoEl);
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
-              if (web) hls.autoLevelCapping = Math.min(1, hls.levels.length - 1);
-              onReady();
-            });
-            hls.on(Hls.Events.ERROR, (_, data) => {
-              if (data && data.fatal) this.stop();
-            });
-            return;
           }
+        };
+
+        const seekStart = () => {
+          if (playbackStart > 0 && videoEl.duration > playbackStart + 8) {
+            try { videoEl.currentTime = playbackStart; } catch (_) {}
+          }
+        };
+
+        const useAlternative = () => {
+          if (myToken !== this.token) return;
+          if (this.startupTimer) {
+            clearTimeout(this.startupTimer);
+            this.startupTimer = null;
+          }
+          if (this.hls) {
+            const hls = this.hls;
+            this.hls = null;
+            sourceActive = false;
+            try { hls.destroy(); } catch (_) {}
+          }
+          if (!attemptedNative && nativeHls) {
+            attemptedNative = true;
+            playDirect(src.url, true);
+          } else if (!attemptedMp4 && src.fallbackMp4Url && src.fallbackMp4Url !== src.url) {
+            attemptedMp4 = true;
+            this.activeHasAudio = false;
+            playDirect(src.fallbackMp4Url, false);
+          } else {
+            this.stop();
+          }
+        };
+
+        const watchStartup = () => {
+          if (this.startupTimer) clearTimeout(this.startupTimer);
+          if ((!attemptedNative && nativeHls) || (!attemptedMp4 && src.fallbackMp4Url)) {
+            this.startupTimer = setTimeout(useAlternative, 9500);
+          }
+        };
+
+        const playDirect = (url, isHls) => {
+          sourceActive = true;
+          videoEl.preload = "auto";
+          videoEl.loop = false;
+          videoEl.onloadedmetadata = isHls || playbackStart > 0 ? seekStart : null;
+          videoEl.onplaying = markPlaying;
+          videoEl.ontimeupdate = () => {
+            if (myToken !== this.token) return;
+            if (!videoEl.paused && videoEl.currentTime > 0.05 && !videoEl.classList.contains("playing")) {
+              markPlaying();
+            }
+          };
+          videoEl.src = url;
+          videoEl.load();
+          watchStartup();
+          this._playWithFallback(videoEl, myToken, useAlternative);
+        };
+
+        if (web) {
+          videoEl.onended = () => {
+            if (myToken === this.token) this.stop();
+          };
         }
-        videoEl.src = src.url;
-        videoEl.addEventListener("loadeddata", onReady, { once: true });
+        videoEl.onplaying = markPlaying;
+        videoEl.onerror = () => {
+          if (sourceActive && videoEl.error) useAlternative();
+        };
+
+        try {
+          if (src.type === "mp4") {
+            attemptedMp4 = true;
+            playDirect(src.url, false);
+          } else if (src.type === "hls") {
+            const Hls = await loadHlsLib();
+            if (myToken !== this.token || !videoEl.isConnected) return;
+            if (Hls && Hls.isSupported()) {
+              const hls = new Hls({
+                capLevelToPlayerSize: true,
+                startLevel: 0,
+                autoLevelCapping: 1,
+                startPosition: playbackStart > 0 ? playbackStart : -1,
+                maxBufferLength: 4,
+                maxMaxBufferLength: 6,
+                maxBufferSize: 4 * 1024 * 1024,
+                backBufferLength: 0,
+                enableWorker: false
+              });
+              this.hls = hls;
+              videoEl.ontimeupdate = () => {
+                if (myToken !== this.token) return;
+                if (!videoEl.paused && videoEl.currentTime > 0.05 && !videoEl.classList.contains("playing")) {
+                  markPlaying();
+                }
+              };
+              hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+                if (this.hls === hls && myToken === this.token) hls.loadSource(src.url);
+              });
+              hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                if (this.hls !== hls || myToken !== this.token) return;
+                if (web) hls.autoLevelCapping = Math.min(1, hls.levels.length - 1);
+                this._playWithFallback(videoEl, myToken, useAlternative);
+              });
+              hls.on(Hls.Events.ERROR, (_, data) => {
+                if (this.hls === hls && data && data.fatal) useAlternative();
+              });
+              sourceActive = true;
+              watchStartup();
+              hls.attachMedia(videoEl);
+            } else {
+              useAlternative();
+            }
+          } else {
+            attemptedMp4 = true;
+            playDirect(src.url, false);
+          }
+        } catch (_) {
+          useAlternative();
+        }
       }, delayMs);
     }
   };
@@ -960,6 +1074,8 @@
         heroEl.classList.toggle("hero-paused", !heroVisible || state.detailOpen);
         if (!heroVisible) {
           previewEngine.pause();
+        } else if (!state.detailOpen && !document.hidden) {
+          previewEngine.resume();
         }
       }, { threshold: [0, 0.35, 0.8] });
       heroObserver.observe(heroEl);
@@ -2587,7 +2703,11 @@
     } else if (action === "toggle-mute") {
       state.previewMuted = !state.previewMuted;
       writeJSON(STORAGE.previewMuted, state.previewMuted);
-      if (previewEngine.videoEl) previewEngine.videoEl.muted = state.previewMuted;
+      if (!state.previewMuted && previewEngine.lastCard && previewEngine.videoEl && !previewEngine.activeHasAudio) {
+        previewEngine.play(previewEngine.videoEl, previewEngine.lastCard, 50);
+      } else if (previewEngine.videoEl) {
+        previewEngine.videoEl.muted = previewEngine.activeHasAudio ? state.previewMuted : true;
+      }
       btn.innerHTML = state.previewMuted ? ICONS.mute : ICONS.sound;
     } else if (action === "toggle-list") {
       const card = state.cardRegistry.get(btn.dataset.cardKey);
