@@ -943,7 +943,8 @@
   }
 
   function posterMarkup(src, title, eager) {
-    const img = API.safeMediaUrl(src);
+    const sourceUrl = API.safeMediaUrl(src);
+    const img = webArtwork[sourceUrl] || sourceUrl;
     if (!img) return `<div class="card-fallback">${esc(title)}</div>`;
     const dimensions = ' width="400" height="600"';
     const source = web && !eager && "IntersectionObserver" in window
@@ -1005,7 +1006,7 @@
     webPreviewsPlayed.add(key);
     const label = button.querySelector("span");
     const feedback = hero.querySelector(".web-preview-status");
-    previewEngine.play(video, card, automatic ? 650 : 0, {
+    previewEngine.play(video, card, automatic ? 3000 : 0, {
       directUrl: API.safeMediaUrl(card.previewVideoUrl),
       canStart: () => !state.detailOpen && (!automatic || heroVisible),
       onState: (status) => {

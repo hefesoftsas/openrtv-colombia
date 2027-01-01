@@ -64,7 +64,7 @@ Lighthouse en la red interna registró 91–93 en rendimiento móvil y 99 en esc
 
 ### VPS y portal de descargas
 
-El servicio Open RTV de Coolify contiene la PWA y la API en el mismo contenedor. [Abre la aplicación en la VPS](https://openrtv.cloud.hefesoft.com/). El proxy HTTPS envía el tráfico al puerto interno `4173` y `OPENRTV_WEB_PUBLIC_ORIGIN` fija el dominio canónico. El Compose compila `web/` con Bun desde un commit de `main` y arranca `server.mjs` con Node.js 22. Para actualizarlo, cambia el SHA del archivo fuente en el Compose y selecciona **Pull latest and restart** en Coolify.
+El servicio Open RTV de Coolify contiene la PWA y la API en el mismo contenedor. [Abre la aplicación en la VPS](https://openrtv.cloud.hefesoft.com/). El proxy HTTPS envía el tráfico al puerto interno `4173` y `OPENRTV_WEB_PUBLIC_ORIGIN` fija el dominio canónico. El Compose compila `web/` con Bun desde un commit de `main` y arranca `server.mjs` con Node.js 22. Instala el paquete `webp` en la imagen de Node para que el servidor pueda optimizar las portadas del catálogo con `cwebp`. Para actualizar la app, cambia el SHA del archivo fuente en el Compose y selecciona **Pull latest and restart** en Coolify.
 
 Configura en Coolify las variables del catálogo y de Supabase. La PWA utiliza el catálogo configurado en el servidor al abrirse por primera vez. Desde **Fuentes** se puede cambiar a complementos propios y volver al catálogo predeterminado. Las consultas de catálogo inicial, IMDb, Rotten Tomatoes y ALTCHA tienen endpoints en la VPS. Supabase presta el servicio de comunidad y cada proveedor entrega sus propios medios.
 

@@ -80,7 +80,7 @@ const assets = new Map(await Promise.all([...compressedFiles, ...publicFiles].ma
 })));
 const versioned = (path) => path + '?v=' + assets.get(path).version;
 const scripts = [
-  '  <script defer src="/config.js"></script>',
+  '  <!-- app-config -->',
   '  <script defer src="' + assetPath(versioned('/app.js')) + '"></script>'
 ];
 if (exportPages) {
@@ -94,7 +94,7 @@ if (exportPages) {
 const page = (await builtFile('index.html')).toString()
   .replace(', maximum-scale=1.0, user-scalable=no', '')
   .replace(' · Reproducción nativa', '')
-  .replaceAll('src="assets/openrtv-icon.svg"', 'src="' + assetPath('/icons/openrtv-192.png') + '"')
+  .replaceAll('src="assets/openrtv-icon.svg"', 'src="' + assetPath(versioned('/assets/openrtv-icon.svg')) + '"')
   .replace('Sin conexión · Solo descargas disponibles', 'Sin conexión · Puedes abrir Mi Lista')
   .replace('<link rel="stylesheet" href="styles.css" />', () =>
     '<!-- featured-preload --><style>' + assets.get('/styles.css').raw.toString().replaceAll('</style', '<\\/style') + '</style>')
@@ -242,10 +242,9 @@ function preloadFeatured(snapshot) {
   const mobileImage = snapshot.artwork[entry.mobile] || entry.mobile;
   const preload = (src, media) => '<link rel="preload" as="image" href="' + escapeHtml(src) +
     '" fetchpriority="high"' + (media ? ' media="' + media + '"' : '') + '>';
-  const mapping = '<meta name="rtvc-artwork" content="' + escapeHtml(JSON.stringify(snapshot.artwork)) + '">';
-  return mapping + (mobileImage
+  return mobileImage
     ? preload(mobileImage, '(max-width: 767px)') + preload(desktopImage, '(min-width: 768px)')
-    : preload(desktopImage));
+    : preload(desktopImage);
 }
 
 function renderDocument(entry, snapshot, errorMessage) {
@@ -256,6 +255,8 @@ function renderDocument(entry, snapshot, errorMessage) {
     (entry.description ? '<p>' + escapeHtml(entry.description) + '</p>' : '') +
     '<a href="/">Explorar el catálogo de Open RTV Colombia</a></article>' : homeMarkup(snapshot);
   const html = page
+    .replace('<!-- app-config -->', () => '<script>window.RTVC_WEB_CONFIG=' +
+      JSON.stringify({ ...config, artwork: snapshot?.artwork }).replaceAll('<', '\\u003c') + ';</script>')
     .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
     .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
     .replace('<div id="app-content"></div>', () => '<div id="app-content">' + content + '</div>');
@@ -371,8 +372,15 @@ async function handleRequest(req, res) {
     if (!snapshots.has(snapshot)) snapshots.set(snapshot, prepare(JSON.stringify(snapshot.raw), 'application/json'));
     return sendStatic(req, res, await snapshots.get(snapshot), 'public, max-age=60, stale-while-revalidate=300');
   }
-  const artwork = catalog.art.get(url.pathname);
-  if (artwork) return sendStatic(req, res, artwork, 'public, max-age=31536000, immutable');
+  if (url.pathname.startsWith('/artwork/')) {
+    const artwork = await catalog.artwork(url.pathname);
+    if (!artwork) return send(404, 'text/plain', 'Imagen no encontrada');
+    if (artwork.redirect) {
+      res.writeHead(302, { Location: artwork.redirect, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    return sendStatic(req, res, artwork, 'public, max-age=2592000, stale-while-revalidate=604800');
+  }
   if (url.pathname === '/service-worker.js') return sendStatic(req, res, serviceWorker, 'no-cache');
   if (url.pathname === '/api/comment-challenge') {
     if (!publicKey || req.method !== 'GET') return send(404, 'text/plain', 'Verificación no disponible');
