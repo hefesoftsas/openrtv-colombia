@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>Open RTV Colombia</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Tablet Left Navigation Rail (>= 768px) -->
+  <aside id="tablet-rail" class="tablet-rail" aria-label="Navegación principal">
+    <div class="rail-brand" data-action="tab" data-tab="inicio">
+      <div class="brand-mark">
+        <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" class="brand-logo-img" />
+      </div>
+      <span class="brand-name">Open<span class="brand-name-light">RTV</span></span>
+    </div>
+
+    <nav class="rail-nav">
+      <button class="rail-btn" data-action="tab" data-tab="buscar" aria-label="Buscar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span class="rail-label">Buscar</span>
+      </button>
+      <button class="rail-btn active" data-action="tab" data-tab="inicio" aria-label="Inicio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span class="rail-label">Inicio</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="peliculas" aria-label="Películas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h18"/></svg>
+        <span class="rail-label">Películas</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="series" aria-label="Series">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 21h8M12 19v2"/></svg>
+        <span class="rail-label">Series</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="documentales" aria-label="Documentales">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>
+        <span class="rail-label">Documentales</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="infantil" aria-label="Infantil">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14 2 9.27l7.1-1.01z"/></svg>
+        <span class="rail-label">Infantil</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="podcast" aria-label="Pódcast">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+        <span class="rail-label">Pódcast</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="envivo" aria-label="En Vivo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+        <span class="rail-label">En Vivo</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="milista" aria-label="Mi Lista">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span class="rail-label">Mi Lista</span>
+        <span class="rail-badge mylist-badge">0</span>
+      </button>
+      <button class="rail-btn" data-action="tab" data-tab="descargas" aria-label="Descargas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="rail-label">Descargas</span>
+        <span class="rail-badge downloads-badge empty">0</span>
+      </button>
+    </nav>
+
+    <div class="rail-footer">
+      <button class="rail-btn" data-action="open-providers" aria-label="Fuentes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="rail-label">Fuentes</span>
+      </button>
+      <button class="rail-btn" data-action="refresh" aria-label="Actualizar catálogo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span class="rail-label">Actualizar</span>
+      </button>
+      <button class="rail-btn rail-kids-btn" data-action="kids-toggle" aria-label="Modo Niños">
+        <span class="kids-dot" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 14.5c1 1.5 2.2 2 3.5 2s2.5-.5 3.5-2"/></svg>
+        <span class="rail-label kids-label-text">Modo Niños</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Phone Top Bar (< 768px) -->
+  <header id="mobile-topbar" class="mobile-topbar">
+    <button class="topbar-brand" data-action="tab" data-tab="inicio" aria-label="Inicio Open RTV Colombia">
+      <img src="assets/openrtv-icon.svg" alt="Open RTV Colombia" class="brand-logo-img" />
+      <span class="brand-name">Open<span class="brand-name-light">RTV</span></span>
+    </button>
+    <div class="topbar-actions">
+      <button class="icon-btn" data-action="open-providers" aria-label="Proveedores">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="icon-btn kids-chip" data-action="kids-toggle" aria-label="Modo Niños">
+        <span class="kids-dot" aria-hidden="true"></span>
+        <span class="kids-chip-text">Niños</span>
+      </button>
+      <button class="icon-btn" data-action="refresh" aria-label="Actualizar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+      <button class="icon-btn" data-action="voice-search" aria-label="Buscar por voz">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+      </button>
+      <button class="icon-btn" data-action="tab" data-tab="buscar" aria-label="Buscar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Scroll Container -->
+  <main id="app-main" class="app-main">
+    <div id="top-sentinel" aria-hidden="true" style="position:absolute;top:0;left:0;width:1px;height:28px;pointer-events:none;"></div>
+    <div id="ptr-indicator" class="ptr-indicator" aria-hidden="true">
+      <div class="ptr-spinner"></div>
+      <span id="ptr-text">Desliza para actualizar</span>
+    </div>
+
+    <div id="kids-banner" class="kids-banner" hidden>
+      <span>Perfil Niños activo · Contenido infantil</span>
+      <button class="btn btn-sm btn-ghost" data-action="kids-toggle">Salir</button>
+    </div>
+
+    <div id="offline-banner" class="offline-banner" hidden>
+      <span>Sin conexión · Solo descargas disponibles</span>
+      <button class="btn btn-sm btn-primary" data-action="tab" data-tab="descargas" id="offline-go-dl">Ver Descargas</button>
+    </div>
+
+    <div id="app-content"></div>
+  </main>
+
+  <!-- Phone Bottom Navigation Bar (< 768px) -->
+  <div class="bottom-nav-scrim" aria-hidden="true"></div>
+  <nav id="bottom-nav" class="bottom-nav" aria-label="Navegación inferior">
+    <button class="bnav-btn active" data-action="tab" data-tab="inicio" aria-label="Inicio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>Inicio</span>
+    </button>
+    <button class="bnav-btn" data-action="tab" data-tab="explorar" aria-label="Explorar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Explorar</span>
+    </button>
+    <button class="bnav-btn" data-action="tab" data-tab="envivo" aria-label="En Vivo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+      <span>En Vivo</span>
+    </button>
+    <button class="bnav-btn" data-action="tab" data-tab="descargas" aria-label="Descargas">
+      <span class="bnav-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="bnav-badge downloads-badge empty">0</span>
+      </span>
+      <span>Descargas</span>
+    </button>
+    <button class="bnav-btn" data-action="tab" data-tab="milista" aria-label="Mi Lista">
+      <span class="bnav-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span class="bnav-badge mylist-badge">0</span>
+      </span>
+      <span>Mi Lista</span>
+    </button>
+  </nav>
+
+  <!-- Detail Modal / Sheet -->
+  <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Detalle del título" hidden>
+    <div class="modal-shell">
+      <button id="detail-close" class="modal-close" aria-label="Cerrar">&times;</button>
+      <div class="modal-card">
+        <div id="detail-content"></div>
+        <div id="title-info-content" class="title-info-view" hidden></div>
+        <div id="person-content" class="person-view" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download Storage Limit Modal -->
+  <div id="dl-limit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Límite de descargas" hidden>
+    <div class="modal-shell dl-limit-shell">
+      <button id="dl-limit-close" class="modal-close" aria-label="Cerrar">&times;</button>
+      <div class="modal-card dl-limit-card">
+        <div id="dl-limit-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Provider Manager Modal -->
+  <div id="providers-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Proveedores de contenido" hidden>
+    <div class="modal-shell dl-limit-shell">
+      <button id="providers-close" class="modal-close" aria-label="Cerrar">&times;</button>
+      <div class="modal-card dl-limit-card">
+        <div id="providers-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stremio-style Addon Install Confirmation Modal -->
+  <div id="addon-install-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Instalar complemento" hidden>
+    <div class="modal-shell dl-limit-shell">
+      <button id="addon-install-close" class="modal-close" aria-label="Cerrar">&times;</button>
+      <div class="modal-card dl-limit-card">
+        <div id="addon-install-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Step First-Run Onboarding Wizard -->
+  <div id="onboarding-overlay" class="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Configuración inicial" hidden>
+    <div id="onboarding-card" class="onboarding-card"></div>
+  </div>
+
+  <!-- Blocking Stream Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" hidden aria-hidden="true">
+    <div class="spinner"></div>
+    <div id="loading-label">Preparando reproducción…</div>
+  </div>
+
+  <!-- Toast -->
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
+
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

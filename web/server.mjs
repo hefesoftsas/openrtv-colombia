@@ -1,0 +1,372 @@
+import { createServer as createHttpServer } from 'node:http';
+import { createSecureServer } from 'node:http2';
+import { createHash } from 'node:crypto';
+import { brotliCompress, gzip, constants } from 'node:zlib';
+import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createCatalog, titleId, escapeHtml } from './catalog-server.mjs';
+
+try {
+  process.loadEnvFile(process.env.RTVC_WEB_ENV_FILE || fileURLToPath(new URL('.env', import.meta.url)));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+
+const types = {
+  html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png',
+  txt: 'text/plain', webmanifest: 'application/manifest+json'
+};
+const compressedFiles = ['/styles.css', '/app.js', '/hls.light.min.js', '/altcha.js'];
+const publicFiles = [
+  '/assets/rtvcplay-icon.png', '/manifest.webmanifest',
+  '/icons/rtvcplay-192.png', '/icons/rtvcplay-512.png',
+  '/licenses/hls.js.txt', '/licenses/altcha.txt'
+];
+const brotli = promisify(brotliCompress);
+const gz = promisify(gzip);
+const fingerprint = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
+const builtFile = (file) => readFile(new URL('./build/' + file, import.meta.url)).catch((error) => {
+  if (error.code === 'ENOENT') throw new Error('Falta la compilación web. Ejecuta bun run build en web/.', { cause: error });
+  throw error;
+});
+const assetRecord = (raw, type, br, gzip) => {
+  const version = fingerprint(raw);
+  return { raw, br, gzip, type, version, etag: 'W/"' + version + '"' };
+};
+
+async function prepare(content, type) {
+  const raw = Buffer.from(content);
+  const [br, gzip] = raw.length > 1024 && !type.startsWith('image/') ? await Promise.all([
+    brotli(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }),
+    gz(raw, { level: 6 })
+  ]) : [];
+  return assetRecord(raw, type, br, gzip);
+}
+
+const assets = new Map(await Promise.all([...compressedFiles, ...publicFiles].map(async (path) => {
+  const file = path.slice(1);
+  const [raw, br, gzip] = await Promise.all([
+    builtFile(file),
+    ...(compressedFiles.includes(path) ? [builtFile(file + '.br'), builtFile(file + '.gz')] : [])
+  ]);
+  return [path, assetRecord(raw, types[file.split('.').pop()], br, gzip)];
+})));
+const versioned = (path) => path + '?v=' + assets.get(path).version;
+const page = (await builtFile('index.html')).toString()
+  .replace(', maximum-scale=1.0, user-scalable=no', '')
+  .replace(' · Reproducción nativa', '')
+  .replace('Sin conexión · Solo descargas disponibles', 'Sin conexión · Puedes abrir Mi Lista')
+  .replace('<link rel="stylesheet" href="styles.css" />', () =>
+    '<!-- featured-preload --><style>' + assets.get('/styles.css').raw.toString().replaceAll('</style', '<\\/style') + '</style>')
+  .replace('</head>', [
+    '  <meta name="theme-color" content="#09121d" />',
+    '  <meta name="apple-mobile-web-app-capable" content="yes" />',
+    '  <link rel="manifest" href="/manifest.webmanifest" />',
+    '  <link rel="apple-touch-icon" href="/icons/rtvcplay-192.png" />',
+    '  <link rel="icon" href="/assets/rtvcplay-icon.png" />',
+    '</head>'
+  ].join('\n'))
+  .replace('<div class="rail-footer">', '<div class="rail-footer">' +
+    '<button class="rail-btn web-install" type="button" data-install-app hidden>Instalar RTVCPlay</button>')
+  .replace('<div class="topbar-actions">', '<div class="topbar-actions">' +
+    '<button class="icon-btn web-install" type="button" data-install-app hidden aria-label="Instalar RTVCPlay" title="Instalar RTVCPlay">↓</button>')
+  .replace(/  <script src="api\.js"><\/script>\s*<script src="app\.js"><\/script>/, [
+    '  <script defer src="/config.js"></script>',
+    '  <script defer src="' + versioned('/app.js') + '"></script>'
+  ].join('\n'));
+
+const shellFiles = [
+  '/', versioned('/app.js'), '/assets/rtvcplay-icon.png',
+  '/manifest.webmanifest', '/icons/rtvcplay-192.png'
+];
+const serviceWorker = await prepare((await builtFile('service-worker.js')).toString().replace(
+  '/* __RTVC_SHELL__ */ { version: "dev", files: [] }',
+  JSON.stringify({ version: fingerprint(page + shellFiles.join('|')), files: shellFiles })
+), types.js);
+
+function sendStatic(req, res, asset, cache, robots, status = 200) {
+  const headers = {
+    'Content-Type': asset.type + (asset.type.startsWith('image/') ? '' : '; charset=utf-8'),
+    'Cache-Control': cache,
+    'ETag': asset.etag,
+    'X-Content-Type-Options': 'nosniff'
+  };
+  if (robots) headers['X-Robots-Tag'] = robots;
+  if (asset.br) headers.Vary = 'Accept-Encoding';
+  if (req.headers['if-none-match']?.split(/,\s*/).includes(asset.etag)) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  const encodings = (req.headers['accept-encoding'] || '').split(',').map((value) => value.trim());
+  const accepts = (encoding) => encodings.some((value) => {
+    const [name, quality] = value.split(';');
+    return name.trim() === encoding && (!quality || Number(quality.split('=')[1]) > 0);
+  });
+  let body = asset.raw;
+  if (asset.br && accepts('br')) {
+    body = asset.br;
+    headers['Content-Encoding'] = 'br';
+  } else if (asset.gzip && accepts('gzip')) {
+    body = asset.gzip;
+    headers['Content-Encoding'] = 'gzip';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(status, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
+const publicKey = process.env.RTVC_SUPABASE_PUBLISHABLE_KEY || '';
+const supabaseUrl = process.env.RTVC_SUPABASE_URL || '';
+if ((publicKey || supabaseUrl) &&
+    (!/^sb_publishable_[\w-]+$/.test(publicKey) || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(supabaseUrl))) {
+  throw new Error('Configura una URL de Supabase y su clave publicable.');
+}
+const desktop = process.env.RTVC_WEB_DESKTOP === '1';
+const config = {
+  desktop, home: '/api/catalog/home',
+  provider: {
+    id: 'rtvcplay-web', type: 'drupal_vod', name: 'RTVCPlay', baseUrl: 'https://cms.rtvcplay.co',
+    baseUrlHls: 'https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8'
+  },
+  supabaseUrl: supabaseUrl.replace(/\/$/, ''), publicKey,
+  hls: versioned('/hls.light.min.js'), altcha: versioned('/altcha.js')
+};
+
+const catalog = createCatalog();
+const configuredOrigin = !desktop && process.env.RTVC_WEB_PUBLIC_ORIGIN;
+const publicOrigin = configuredOrigin ? new URL(configuredOrigin) : null;
+if (publicOrigin && (publicOrigin.protocol !== 'https:' || publicOrigin.username || publicOrigin.password ||
+    publicOrigin.pathname !== '/' || publicOrigin.search || publicOrigin.hash)) {
+  throw new Error('RTVC_WEB_PUBLIC_ORIGIN debe ser el origen HTTPS del dominio público.');
+}
+const homeTitle = 'RTVCPlay | Películas, series y documentales colombianos';
+const homeDescription = 'Explora películas, series, documentales, pódcast y canales en vivo del catálogo de RTVCPlay.';
+const xml = (value) => escapeHtml(value).replaceAll('&#39;', '&apos;');
+const snapshots = new WeakMap();
+const homePages = new WeakMap();
+
+function metaHtml(entry) {
+  const title = entry ? entry.title + ' | RTVCPlay' : homeTitle;
+  const description = (entry?.description || homeDescription).slice(0, 180);
+  const canonical = publicOrigin ? new URL(entry ? '/titulo/' + entry.id : '/', publicOrigin).href : '';
+  const info = [
+    '<meta name="description" content="' + escapeHtml(description) + '">',
+    '<meta property="og:title" content="' + escapeHtml(title) + '">',
+    '<meta property="og:description" content="' + escapeHtml(description) + '">',
+    '<meta property="og:type" content="website">',
+    '<meta property="og:locale" content="es_CO">'
+  ];
+  if (entry?.image) info.push('<meta property="og:image" content="' + escapeHtml(entry.image) + '">');
+  if (canonical) info.push(
+    '<link rel="canonical" href="' + escapeHtml(canonical) + '">',
+    '<meta property="og:url" content="' + escapeHtml(canonical) + '">'
+  );
+  if (canonical && !entry) info.push('<script type="application/ld+json">' +
+    JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'RTVCPlay', url: canonical }) +
+    '</script>');
+  return { title, tags: info.join('\n') };
+}
+
+function catalogLinks(snapshot) {
+  if (!snapshot?.items.size) return '';
+  const links = [...snapshot.items.values()].slice(0, 16).map((item) =>
+    '<li><a href="/titulo/' + item.id + '">' + escapeHtml(item.title) + '</a></li>'
+  );
+  return '<section class="page-shell"><h2>Del catálogo de RTVCPlay</h2><ul class="web-catalog-links">' + links.join('') + '</ul></section>';
+}
+
+function homeMarkup(snapshot) {
+  const entry = snapshot?.featured;
+  if (!entry?.title) return '<section class="page-shell"><h1>RTVCPlay</h1><p>' + homeDescription + '</p></section>';
+  const desktopImage = snapshot.artwork[entry.image] || entry.image;
+  const mobileImage = snapshot.artwork[entry.mobile] || entry.mobile;
+  const picture = desktopImage ? '<picture>' +
+    (mobileImage ? '<source media="(max-width: 767px)" srcset="' + escapeHtml(mobileImage) + '">' : '') +
+    '<img class="hero-img" src="' + escapeHtml(desktopImage) + '" alt="" width="1280" height="720" fetchpriority="high"></picture>' : '';
+  return '<section class="hero" data-web-catalog-preview>' +
+    '<div class="hero-media">' + picture + '</div><div class="hero-scrim"></div><div class="hero-content">' +
+    '<h1 class="hero-title">' + escapeHtml(entry.title) + '</h1>' +
+    (entry.description ? '<p class="hero-synopsis">' + escapeHtml(entry.description) + '</p>' : '') +
+    (entry.id ? '<div class="hero-actions"><a class="btn btn-primary" href="/titulo/' + entry.id + '">Ver detalles</a></div>' : '') +
+    '</div></section>' + catalogLinks(snapshot);
+}
+
+function preloadFeatured(snapshot) {
+  const entry = snapshot?.featured;
+  if (!entry?.image) return '';
+  const desktopImage = snapshot.artwork[entry.image] || entry.image;
+  const mobileImage = snapshot.artwork[entry.mobile] || entry.mobile;
+  const preload = (src, media) => '<link rel="preload" as="image" href="' + escapeHtml(src) +
+    '" fetchpriority="high"' + (media ? ' media="' + media + '"' : '') + '>';
+  const mapping = '<meta name="rtvc-artwork" content="' + escapeHtml(JSON.stringify(snapshot.artwork)) + '">';
+  return mapping + (mobileImage
+    ? preload(mobileImage, '(max-width: 767px)') + preload(desktopImage, '(min-width: 768px)')
+    : preload(desktopImage));
+}
+
+function renderDocument(entry, snapshot, errorMessage) {
+  const { title, tags } = metaHtml(entry);
+  const content = errorMessage ? '<section class="page-shell"><h1>' + escapeHtml(errorMessage) +
+    '</h1><a href="/">Volver al catálogo</a></section>' : entry ?
+    '<article class="page-shell web-title-summary"><h1>' + escapeHtml(entry.title) + '</h1>' +
+    (entry.description ? '<p>' + escapeHtml(entry.description) + '</p>' : '') +
+    '<a href="/">Explorar el catálogo de RTVCPlay</a></article>' : homeMarkup(snapshot);
+  const html = page
+    .replace('<!-- featured-preload -->', () => entry ? '' : preloadFeatured(snapshot))
+    .replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(title) + '</title>\n' + tags)
+    .replace('<div id="app-content"></div>', () => '<div id="app-content">' + content + '</div>');
+  return prepare(html, types.html);
+}
+
+const blankHome = renderDocument();
+const missingTitle = renderDocument(null, null, 'Título no encontrado');
+const unavailableTitle = renderDocument(null, null, 'La ficha no está disponible ahora');
+
+function getHomePage(snapshot) {
+  if (!snapshot) return blankHome;
+  if (!homePages.has(snapshot)) homePages.set(snapshot, renderDocument(null, snapshot));
+  return homePages.get(snapshot);
+}
+
+async function readUpstream(url, maxBytes) {
+  const response = await fetch(url, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(4000),
+    headers: { 'User-Agent': 'RTVCPlay Web (catalog metadata)' }
+  });
+  if (!response.ok) throw new Error('Fuente no disponible');
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxBytes) break;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function metadata(url) {
+  if (url.pathname === '/proxy/imdb-suggest') {
+    const query = url.searchParams.get('q')?.trim().toLowerCase();
+    if (!query || query.length > 80) return { d: [] };
+    const result = JSON.parse(await readUpstream(
+      'https://v3.sg.media-imdb.com/suggestion/x/' + encodeURIComponent(query) + '.json', 262144
+    ));
+    return { d: Array.isArray(result.d) ? result.d : [] };
+  }
+  const id = url.searchParams.get('id') || '';
+  if (!/^(m|tv)\/[a-z0-9_]{1,145}$/.test(id)) return {};
+  const html = await readUpstream('https://www.rottentomatoes.com/' + id, 2_000_000);
+  const match = html.match(/<script[^>]*\bid=["']media-scorecard-json["'][^>]*>([\s\S]*?)<\/script>/);
+  if (!match) return {};
+  const score = JSON.parse(match[1]);
+  return {
+    critics: score.criticsScore?.scorePercent,
+    audience: score.audienceScore?.scorePercent,
+    description: score.description
+  };
+}
+
+async function handleRequest(req, res) {
+  const send = (status, type, content, cache = 'no-cache') => {
+    res.writeHead(status, { 'Content-Type': type + (type.startsWith('image/') ? '' : '; charset=utf-8'),
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': cache });
+    res.end(req.method === 'HEAD' ? undefined : content);
+  };
+  if (desktop && (req.headers.host !== '127.0.0.1:42317' || req.headers['sec-fetch-site'] === 'cross-site')) {
+    return send(403, 'text/plain', 'Acceso reservado a RTVCPlay Desktop');
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    return send(400, 'text/plain', 'Solicitud inválida');
+  }
+  const robots = publicOrigin ? undefined : 'noindex, nofollow';
+  if (url.pathname === '/' || url.pathname.startsWith('/titulo/')) {
+    const id = titleId(url.pathname === '/' ? url.searchParams.get('titulo') : url.pathname.slice(8));
+    if (id) {
+      if (url.pathname === '/' && publicOrigin) {
+        res.writeHead(301, { Location: '/titulo/' + id });
+        return res.end();
+      }
+      let detail;
+      try {
+        detail = await catalog.title(id);
+      } catch {
+        return sendStatic(req, res, await unavailableTitle, 'no-store', 'noindex', 503);
+      }
+      if (!detail) return sendStatic(req, res, await missingTitle, 'no-cache', 'noindex', 404);
+      return sendStatic(req, res, await renderDocument(detail), 'no-cache', robots);
+    }
+    if (url.pathname !== '/') return sendStatic(req, res, await missingTitle, 'no-cache', 'noindex', 404);
+    void catalog.refresh();
+    return sendStatic(req, res, await getHomePage(catalog.snapshot()), 'no-cache', robots);
+  }
+  if (url.pathname === '/robots.txt') {
+    return send(200, 'text/plain', publicOrigin
+      ? 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /proxy/\nSitemap: ' + new URL('/sitemap.xml', publicOrigin).href + '\n'
+      : 'User-agent: *\nDisallow: /\n', 'no-cache');
+  }
+  if (url.pathname === '/sitemap.xml' && publicOrigin) {
+    const snapshot = await catalog.refresh();
+    const urls = ['/', ...(snapshot ? [...snapshot.items.keys()].map((id) => '/titulo/' + id) : [])];
+    return send(200, 'application/xml', '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((path) =>
+        '<url><loc>' + xml(new URL(path, publicOrigin).href) + '</loc></url>').join('') + '</urlset>', 'public, max-age=300');
+  }
+  if (url.pathname === '/api/catalog/home') {
+    const snapshot = catalog.snapshot() || await catalog.refresh();
+    if (!snapshot) return send(503, 'application/json', '{}', 'no-store');
+    if (!snapshots.has(snapshot)) snapshots.set(snapshot, prepare(JSON.stringify(snapshot.raw), 'application/json'));
+    return sendStatic(req, res, await snapshots.get(snapshot), 'public, max-age=60, stale-while-revalidate=300');
+  }
+  const artwork = catalog.art.get(url.pathname);
+  if (artwork) return sendStatic(req, res, artwork, 'public, max-age=31536000, immutable');
+  if (url.pathname === '/service-worker.js') return sendStatic(req, res, serviceWorker, 'no-cache');
+  if (url.pathname === '/api/comment-challenge') {
+    if (!publicKey || req.method !== 'GET') return send(404, 'text/plain', 'Verificación no disponible');
+    try {
+      const upstream = await fetch(supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/rtvc_altcha_challenge', {
+        method: 'POST',
+        headers: { apikey: publicKey, 'Content-Type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(8000)
+      });
+      if (upstream.ok) return send(200, 'application/json', JSON.stringify(await upstream.json()), 'no-store');
+    } catch {}
+    return send(503, 'application/json', '{"error":"Verificación no disponible"}', 'no-store');
+  }
+  if (url.pathname === '/config.js') {
+    return send(200, types.js, 'window.RTVC_WEB_CONFIG = ' + JSON.stringify({ ...config, artwork: catalog.snapshot()?.artwork }) + ';', 'no-store');
+  }
+  if (['/proxy/imdb-suggest', '/proxy/rotten-tomatoes'].includes(url.pathname)) {
+    const data = await metadata(url).catch(() => null);
+    return send(data ? 200 : 502, 'application/json', JSON.stringify(data), data ? 'public, max-age=3600' : 'no-store');
+  }
+  const asset = assets.get(url.pathname);
+  if (!asset) return send(404, 'text/plain', 'Página no encontrada');
+  const cache = url.searchParams.get('v') === asset.version ? 'public, max-age=31536000, immutable' : 'no-cache';
+  return sendStatic(req, res, asset, cache);
+}
+
+const certFile = process.env.RTVC_WEB_TLS_CERT;
+const keyFile = process.env.RTVC_WEB_TLS_KEY;
+if (Boolean(certFile) !== Boolean(keyFile)) {
+  throw new Error('Configura ambos archivos TLS para servir RTVCPlay por HTTPS.');
+}
+
+const tls = certFile && {
+  cert: await readFile(certFile),
+  key: await readFile(keyFile),
+  minVersion: 'TLSv1.2'
+};
+const server = tls ? createSecureServer({ ...tls, allowHTTP1: true }, handleRequest) : createHttpServer(handleRequest);
+const host = process.env.RTVC_WEB_HOST || '127.0.0.1';
+const port = Number(process.env.PORT || 4173);
+const scheme = tls ? 'https://' : 'http://';
+void catalog.refresh();
+server.listen(port, host, () => console.log('RTVCPlay Web · ' + scheme + host + ':' + server.address().port));

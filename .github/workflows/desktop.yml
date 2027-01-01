@@ -1,0 +1,61 @@
+name: Compilar RTVCPlay Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'desktop/**'
+      - 'web/**'
+      - 'core/src/main/assets/www/**'
+      - 'mobile/src/main/assets/www/**'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            bundles: app,dmg
+            artifact: macOS-Apple-Silicon
+          - os: windows-2022
+            bundles: nsis
+            artifact: Windows-x64
+          - os: ubuntu-24.04
+            bundles: deb,appimage
+            artifact: Linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf gstreamer1.0-plugins-good gstreamer1.0-libav
+      - name: Instalar dependencias
+        run: |
+          bun install --cwd web --frozen-lockfile
+          bun install --cwd desktop --frozen-lockfile
+      - name: Compilar
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        working-directory: desktop
+        run: bun run build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RTVCPlay-${{ matrix.artifact }}
+          path: |
+            desktop/src-tauri/target/release/bundle/**/*.dmg
+            desktop/src-tauri/target/release/bundle/**/*.exe
+            desktop/src-tauri/target/release/bundle/**/*.deb
+            desktop/src-tauri/target/release/bundle/**/*.AppImage
+          if-no-files-found: error

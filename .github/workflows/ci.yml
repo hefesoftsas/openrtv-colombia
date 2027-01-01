@@ -1,0 +1,49 @@
+name: CI web y Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Verificar el servidor y los recursos PWA
+        run: |
+          PORT=4173 node server.mjs &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          base_url=http://127.0.0.1:4173
+          curl --fail --silent --show-error --retry 5 --retry-connrefused "$base_url/" -o /tmp/openrtv-home.html
+          grep -q '/assets/rtvcplay-icon.png' /tmp/openrtv-home.html
+          for asset in /assets/rtvcplay-icon.png /manifest.webmanifest /service-worker.js; do
+            curl --fail --silent --show-error "$base_url$asset" -o /dev/null
+          done
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-35'
+      - run: ./gradlew --no-daemon :mobile:assembleDebug :tv:assembleDebug

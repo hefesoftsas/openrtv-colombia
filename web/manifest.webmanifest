@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "RTVCPlay",
+  "short_name": "RTVCPlay",
+  "lang": "es-CO",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09121d",
+  "theme_color": "#09121d",
+  "icons": [
+    { "src": "/icons/rtvcplay-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/rtvcplay-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

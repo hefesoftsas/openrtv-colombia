@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+}
+
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+def releaseStorePath = System.getenv("RTVC_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+def releaseStorePass = System.getenv("RTVC_KEYSTORE_PASS") ?: keystoreProps.getProperty("storePassword")
+def releaseKeyAlias = System.getenv("RTVC_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+def releaseKeyPass = System.getenv("RTVC_KEY_PASS") ?: keystoreProps.getProperty("keyPassword")
+def hasReleaseKeystore = releaseStorePath && rootProject.file(releaseStorePath).exists() && releaseStorePass && releaseKeyAlias && releaseKeyPass
+
+android {
+    namespace 'co.rtvcplay.tv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.openrtv.colombia.tv"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseKeystore) {
+                storeFile rootProject.file(releaseStorePath)
+                storePassword releaseStorePass
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    packaging {
+        resources {
+            excludes += ['/META-INF/{AL2.0,LGPL2.1}']
+        }
+    }
+}
+
+dependencies {
+    implementation project(':core')
+}

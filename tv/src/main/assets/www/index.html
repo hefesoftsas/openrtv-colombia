@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RTVCPlay TV</title>
+  <link rel="preconnect" href="https://cms.rtvcplay.co" crossorigin />
+  <link rel="preconnect" href="https://rtvcplay-v2.s3-accelerate.amazonaws.com" crossorigin />
+  <link rel="preconnect" href="https://streaming.rtvc.gov.co" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Android TV Left Navigation Rail -->
+  <aside id="tv-rail" class="tv-rail" aria-label="Navegación principal">
+    <div class="rail-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <img src="assets/openrtv-icon.svg" alt="" class="brand-logo-img" />
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">RTVC<span class="brand-name-light">Play</span></span>
+        <span class="brand-tv-pill">TV</span>
+      </div>
+    </div>
+
+    <nav class="rail-nav">
+      <button id="nav-search" class="rail-btn" data-zone="rail" data-action="tab" data-tab="buscar" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span class="rail-label">Buscar</span>
+      </button>
+      <button id="nav-inicio" class="rail-btn active" data-zone="rail" data-action="tab" data-tab="inicio" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span class="rail-label">Inicio</span>
+      </button>
+      <button id="nav-peliculas" class="rail-btn" data-zone="rail" data-action="tab" data-tab="peliculas" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h18"/></svg>
+        <span class="rail-label">Películas</span>
+      </button>
+      <button id="nav-series" class="rail-btn" data-zone="rail" data-action="tab" data-tab="series" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 21h8M12 19v2"/></svg>
+        <span class="rail-label">Series</span>
+      </button>
+      <button id="nav-documentales" class="rail-btn" data-zone="rail" data-action="tab" data-tab="documentales" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>
+        <span class="rail-label">Documentales</span>
+      </button>
+      <button id="nav-infantil" class="rail-btn" data-zone="rail" data-action="tab" data-tab="infantil" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14 2 9.27l7.1-1.01z"/></svg>
+        <span class="rail-label">Infantil</span>
+      </button>
+      <button id="nav-podcast" class="rail-btn" data-zone="rail" data-action="tab" data-tab="podcast" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+        <span class="rail-label">Pódcast</span>
+      </button>
+      <button id="nav-envivo" class="rail-btn" data-zone="rail" data-action="tab" data-tab="envivo" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+        <span class="rail-label">En Vivo</span>
+      </button>
+      <button id="nav-milista" class="rail-btn" data-zone="rail" data-action="tab" data-tab="milista" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span class="rail-label">Mi Lista</span>
+        <span id="mylist-count" class="rail-badge">0</span>
+      </button>
+    </nav>
+
+    <div class="rail-footer">
+      <button id="rail-refresh" class="rail-btn" data-zone="rail" data-action="refresh" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span class="rail-label">Actualizar</span>
+      </button>
+      <button id="rail-kids" class="rail-btn" data-zone="rail" data-action="kids-toggle" data-focusable="true">
+        <span class="kids-dot" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 14.5c1 1.5 2.2 2 3.5 2s2.5-.5 3.5-2"/></svg>
+        <span class="rail-label" id="kids-label">Modo Niños</span>
+      </button>
+      <button id="rail-exit" class="rail-btn" data-zone="rail" data-action="exit-prompt" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        <span class="rail-label">Salir</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main id="tv-main" class="tv-main">
+    <div id="kids-banner" class="kids-banner">
+      <span>Perfil Niños activo · Mostrando contenido infantil de Señal Colombia y RTVCPlay</span>
+      <button id="btn-exit-kids" class="btn btn-sm btn-ghost">Salir del Modo Niños</button>
+    </div>
+
+    <div id="app-content"></div>
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title-heading">
+    <div class="modal-card">
+      <button id="detail-close" class="modal-close" data-focusable="true" aria-label="Cerrar detalle">&times;</button>
+      <div id="detail-content"></div>
+      <div id="title-info-content" hidden></div>
+      <div id="person-content" class="modal-body" hidden></div>
+    </div>
+  </div>
+
+  <!-- Android TV Exit Confirmation Modal -->
+  <div id="exit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="exit-title">
+    <div class="modal-card exit-card">
+      <h2 id="exit-title">¿Salir de RTVCPlay TV?</h2>
+      <p>Tu Mi Lista y tu progreso de "Seguir viendo" quedarán guardados en el televisor.</p>
+      <div class="exit-actions">
+        <button id="exit-cancel" class="btn btn-secondary" data-focusable="true">Cancelar</button>
+        <button id="exit-confirm" class="btn btn-crimson" data-focusable="true">Salir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Blocking Stream Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" aria-hidden="true">
+    <div class="spinner"></div>
+    <div id="loading-label">Preparando reproducción…</div>
+  </div>
+
+  <div id="tv-toast" class="tv-toast" role="status" aria-live="polite"></div>
+
+  <script src="hls.light.min.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

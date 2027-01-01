@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 1,
+  "version": "1.1.0",
+  "providerType": "drupal_vod",
+  "name": "RTVC Medios Públicos",
+  "description": "Radio, TV en vivo y archivo de memoria pública de Colombia (configurado externamente por el usuario).",
+  "baseUrl": "https://cms.rtvcplay.co",
+  "baseUrlHls": "https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8",
+  "liveTermIds": [68, 73, 70, 71],
+  "extraLive": [
+    {
+      "id": "radio-nacional",
+      "name": "Radio Nacional de Colombia",
+      "type": "RADIO EN VIVO",
+      "mediaType": "audio",
+      "streamUrl": "https://geostreaming.rtvc.gov.co/Radio_Radionacional/Radionacional.stream/playlist.m3u8",
+      "tagline": "Noticias, música colombiana y regiones desde 1940.",
+      "coverUrl": "https://rtvcplay-v2.s3-accelerate.amazonaws.com/s3fs-public/styles/cover_chapter/public/field/cover_bg/streaming/Radio-Nacional-En-Vivo_0.jpg"
+    }
+  ],
+  "modules": {
+    "movies": true,
+    "series": true,
+    "live": true,
+    "podcast": true,
+    "kids": true
+  }
+}

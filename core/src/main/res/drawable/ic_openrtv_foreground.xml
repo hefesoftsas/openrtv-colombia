@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group>
+        <clip-path android:pathData="M34,26.8 C34,22.8 38.4,20.3 41.8,22.4 L80.6,47.8 C83.8,49.9 83.8,54.5 80.6,56.6 L41.8,82.0 C38.4,84.1 34,81.6 34,77.6 Z" />
+
+        <!-- Play triangle base: Electric Violet -> Magenta -> Coral-Orange -->
+        <path android:pathData="M32,20 h54 v68 h-54 z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="34"
+                    android:startY="24"
+                    android:endX="82"
+                    android:endY="80">
+                    <item android:offset="0.0" android:color="#FF6D28D9" />
+                    <item android:offset="0.48" android:color="#FFDB2777" />
+                    <item android:offset="1.0" android:color="#FFFF7A18" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Subtle warm coral highlight toward right apex -->
+        <path android:pathData="M78,52 m-26,0 a26,26 0,1 1,52 0 a26,26 0,1 1,-52 0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="76"
+                    android:centerY="50"
+                    android:gradientRadius="28">
+                    <item android:offset="0.0" android:color="#99FF9E44" />
+                    <item android:offset="1.0" android:color="#00FF9E44" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Soft violet depth at bottom-left -->
+        <path android:pathData="M36,78 m-24,0 a24,24 0,1 1,48 0 a24,24 0,1 1,-48 0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="36"
+                    android:centerY="78"
+                    android:gradientRadius="24">
+                    <item android:offset="0.0" android:color="#885B21B6" />
+                    <item android:offset="1.0" android:color="#005B21B6" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Bold white spiral swirl ribbon inspired by original silhouette -->
+        <path
+            android:pathData="M28,44 C36,33 54,32 63,40 C72,48 70,63 59,68 C48,73 36,66 37,54 C38,45 48,40 56,45 C61,48.5 61,56.5 55,59.5 C50,62 45,59 45.5,54"
+            android:strokeWidth="6.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeColor="#F8FFFFFF"
+            android:fillColor="#00000000" />
+    </group>
+</vector>

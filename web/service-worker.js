@@ -1,0 +1,69 @@
+const { version, files } = /* __RTVC_SHELL__ */ { version: "dev", files: [] };
+const prefix = "rtvcplay-shell-";
+const cacheName = prefix + version;
+const assets = new Set(files);
+const artworkOrigin = "https://rtvcplay-v2.s3-accelerate.amazonaws.com";
+const artworkCache = "rtvcplay-catalog-art";
+const artworkLimit = 40;
+
+async function loadArtwork(request) {
+  const cache = await caches.open(artworkCache);
+  const saved = await cache.match(request);
+  if (saved) return { response: saved };
+
+  const response = await fetch(request);
+  const bytes = Number(response.headers.get("content-length"));
+  if (!response.ok || bytes <= 0 || bytes > 900000) return { response };
+  const write = cache.put(request, response.clone()).then(async () => {
+    const entries = await cache.keys();
+    await Promise.all(entries.slice(0, Math.max(0, entries.length - artworkLimit)).map((entry) => cache.delete(entry)));
+  }).catch(() => {});
+  return { response, write };
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(files);
+    const home = await cache.match("/");
+    const html = await home.text();
+    const pictures = new Set(html.match(/\/artwork\/[0-9a-f]{20}/g) || []);
+    await Promise.allSettled([...pictures].map(async (path) => {
+      const { write } = await loadArtwork(new Request(new URL(path, self.location.origin)));
+      await write;
+    }));
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith(prefix) && key !== cacheName).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  const featured = url.origin === self.location.origin && /^\/artwork\/[0-9a-f]{20}$/.test(url.pathname);
+  if (request.destination === "image" && (featured || (url.origin === artworkOrigin && request.mode === "cors"))) {
+    const artwork = loadArtwork(request);
+    event.respondWith(artwork.then(({ response }) => response, () => fetch(request).catch(() => Response.error())));
+    event.waitUntil(artwork.then(({ write }) => write, () => {}));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate" && (url.pathname === "/" || /^\/titulo\/[1-9]\d{0,8}$/.test(url.pathname))) {
+    event.respondWith(fetch(request).catch(async () => (await caches.match("/", { cacheName })) || Response.error()));
+  } else if (url.pathname === "/config.js") {
+    event.respondWith(fetch(request).catch(() => new Response(
+      'window.RTVC_WEB_CONFIG={supabaseUrl:"",publicKey:"",offline:true,provider:{id:"rtvcplay-web",type:"drupal_vod",name:"RTVCPlay",baseUrl:"https://cms.rtvcplay.co"}};',
+      { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } }
+    )));
+  } else if (assets.has(url.pathname + url.search)) {
+    event.respondWith((async () => (await caches.match(request, { cacheName })) || fetch(request))());
+  }
+});

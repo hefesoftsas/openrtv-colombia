@@ -1,0 +1,13 @@
+{
+  "name": "rtvcplay-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:sidecar": "bun run prepare-sidecar.mjs",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
