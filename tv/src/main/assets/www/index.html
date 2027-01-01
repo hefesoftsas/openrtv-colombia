@@ -3,10 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RTVCPlay TV</title>
-  <link rel="preconnect" href="https://cms.rtvcplay.co" crossorigin />
-  <link rel="preconnect" href="https://rtvcplay-v2.s3-accelerate.amazonaws.com" crossorigin />
-  <link rel="preconnect" href="https://streaming.rtvc.gov.co" crossorigin />
+  <title>Open RTV Colombia TV</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,7 +14,7 @@
         <img src="assets/openrtv-icon.svg" alt="" class="brand-logo-img" />
       </div>
       <div class="brand-text">
-        <span class="brand-name">RTVC<span class="brand-name-light">Play</span></span>
+        <span class="brand-name">Open<span class="brand-name-light">RTV</span></span>
         <span class="brand-tv-pill">TV</span>
       </div>
     </div>
@@ -63,6 +60,10 @@
     </nav>
 
     <div class="rail-footer">
+      <button id="rail-providers" class="rail-btn" data-zone="rail" data-action="providers" data-focusable="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="rail-label">Fuentes</span>
+      </button>
       <button id="rail-refresh" class="rail-btn" data-zone="rail" data-action="refresh" data-focusable="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         <span class="rail-label">Actualizar</span>
@@ -82,7 +83,7 @@
   <!-- Main Content -->
   <main id="tv-main" class="tv-main">
     <div id="kids-banner" class="kids-banner">
-      <span>Perfil Niños activo · Mostrando contenido infantil de Señal Colombia y RTVCPlay</span>
+      <span>Perfil Niños activo · Mostrando contenido infantil de la fuente configurada</span>
       <button id="btn-exit-kids" class="btn btn-sm btn-ghost">Salir del Modo Niños</button>
     </div>
 
@@ -102,12 +103,33 @@
   <!-- Android TV Exit Confirmation Modal -->
   <div id="exit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="exit-title">
     <div class="modal-card exit-card">
-      <h2 id="exit-title">¿Salir de RTVCPlay TV?</h2>
-      <p>Tu Mi Lista y tu progreso de "Seguir viendo" quedarán guardados en el televisor.</p>
+      <h2 id="exit-title">¿Salir de Open RTV Colombia TV?</h2>
+      <p>Tu Mi Lista, tus fuentes y tu progreso de "Seguir viendo" quedarán guardados en el televisor.</p>
       <div class="exit-actions">
         <button id="exit-cancel" class="btn btn-secondary" data-focusable="true">Cancelar</button>
         <button id="exit-confirm" class="btn btn-crimson" data-focusable="true">Salir</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Android TV Onboarding Wizard Modal -->
+  <div id="tv-onboarding-modal" class="modal-overlay tv-addon-overlay" role="dialog" aria-modal="true" aria-label="Asistente inicial de Open RTV Colombia">
+    <div class="modal-card tv-ob-card">
+      <div id="tv-onboarding-content"></div>
+    </div>
+  </div>
+
+  <!-- Android TV Provider Manager Modal -->
+  <div id="tv-providers-modal" class="modal-overlay tv-addon-overlay" role="dialog" aria-modal="true" aria-label="Gestionar fuentes">
+    <div class="modal-card tv-prov-card">
+      <div id="tv-providers-content"></div>
+    </div>
+  </div>
+
+  <!-- Android TV Addon Install Confirmation Modal -->
+  <div id="tv-addon-modal" class="modal-overlay tv-addon-overlay" role="dialog" aria-modal="true" aria-label="Instalar complemento">
+    <div class="modal-card tv-prov-card">
+      <div id="tv-addon-content"></div>
     </div>
   </div>
 

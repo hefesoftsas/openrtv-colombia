@@ -350,6 +350,12 @@
   const appContent = document.getElementById("app-content");
   const tvRail = document.getElementById("tv-rail");
   const detailModal = document.getElementById("detail-modal");
+  const tvOnboardingModal = document.getElementById("tv-onboarding-modal");
+  const tvOnboardingContent = document.getElementById("tv-onboarding-content");
+  const tvProvidersModal = document.getElementById("tv-providers-modal");
+  const tvProvidersContent = document.getElementById("tv-providers-content");
+  const tvAddonModal = document.getElementById("tv-addon-modal");
+  const tvAddonContent = document.getElementById("tv-addon-content");
   const personContent = document.getElementById("person-content");
   const titleInfoContent = document.getElementById("title-info-content");
   let titleInfoView = null;
@@ -846,7 +852,7 @@
       scheduleAutoRefresh();
     } catch (e) {
       if (token !== state.loadingToken) return;
-      renderErrorState("No pudimos obtener datos de cms.rtvcplay.co.", () =>
+      renderErrorState("No pudimos obtener datos de la fuente configurada.", () =>
         loadAndRenderCurrentTab()
       );
     }
@@ -2495,7 +2501,469 @@
   }
 
   function isAnyModalOpen() {
-    return detailModal.classList.contains("open") || exitModal.classList.contains("open");
+    return (
+      detailModal.classList.contains("open") ||
+      exitModal.classList.contains("open") ||
+      tvOnboardingModal.classList.contains("open") ||
+      tvProvidersModal.classList.contains("open") ||
+      tvAddonModal.classList.contains("open")
+    );
+  }
+
+  /* ===================== TV Onboarding, Providers & Addon Install ===================== */
+  const tvObState = {
+    open: false,
+    step: 1,
+    termsAccepted: false,
+    busy: false,
+    error: "",
+    portalHint: "",
+    focusIdx: 0,
+    allowCancel: false
+  };
+  const tvProvState = { open: false, focusIdx: 0 };
+  const tvAddonState = { open: false, loading: false, error: "", provider: null, focusIdx: 0 };
+
+  function providerTypeLabel(type) {
+    if (type === "drupal_vod") return "Catálogo CMS";
+    if (type === "m3u") return "Lista M3U / IPTV";
+    if (type === "json_catalog") return "Catálogo JSON";
+    if (type === "demo_cc") return "Creative Commons";
+    return "Fuente externa";
+  }
+
+  function getTvPortalUrl() {
+    const raw = window.AndroidTV?.getAddonPortalUrl?.() || "";
+    return raw ? raw.replace(/\/+$/, "") + "/" : "";
+  }
+
+  function getOverlayFocusables(overlay) {
+    if (!overlay || !overlay.classList.contains("open")) return [];
+    return Array.from(overlay.querySelectorAll("[data-focusable='true']")).filter(
+      (el) => !el.disabled && el.getClientRects().length
+    );
+  }
+
+  function moveLinearOverlayFocus(overlay, idxKey, key) {
+    const els = getOverlayFocusables(overlay);
+    if (!els.length) return;
+    let idx = els.indexOf(currentFocusedEl);
+    if (idx < 0) idx = Math.max(0, Math.min(els.length - 1, idxKey.val));
+    if (key === "ArrowDown" || key === "ArrowRight") idx = Math.min(els.length - 1, idx + 1);
+    else if (key === "ArrowUp" || key === "ArrowLeft") idx = Math.max(0, idx - 1);
+    idxKey.val = idx;
+    setFocusEl(els[idx]);
+  }
+
+  function restoreTvMainFocus() {
+    if (state.tab === "inicio") {
+      state.focus.zone = state.heroItems.length ? "hero" : (getRowTracks().length ? "rows" : "rail");
+      state.focus.heroIdx = 0;
+    } else if (state.tab === "buscar") {
+      state.focus.zone = "search-kb";
+    } else {
+      state.focus.zone = "grid";
+      state.focus.gridIdx = 0;
+    }
+    applyFocus();
+  }
+
+  function openTvOnboarding(startStep) {
+    previewEngine.stop();
+    const pState = API.getProviderState();
+    tvObState.open = true;
+    tvObState.termsAccepted = Boolean(pState.termsAccepted);
+    tvObState.step = startStep || (pState.termsAccepted ? 4 : 1);
+    tvObState.busy = false;
+    tvObState.error = "";
+    tvObState.portalHint = "";
+    tvObState.allowCancel = Boolean(pState.providers.length);
+    tvObState.focusIdx = 0;
+    tvOnboardingModal.classList.add("open");
+    state.focus.zone = "onboarding";
+    renderTvOnboarding();
+    applyFocus();
+  }
+
+  function closeTvOnboarding() {
+    tvObState.open = false;
+    tvOnboardingModal.classList.remove("open");
+    restoreTvMainFocus();
+  }
+
+  function renderTvOnboarding() {
+    const dots = [1, 2, 3, 4].map((s) =>
+      `<span class="tv-ob-dot${s === tvObState.step ? " active" : (s < tvObState.step ? " done" : "")}"></span>`
+    ).join("");
+    let body = "";
+    if (tvObState.step === 1) {
+      body = `
+        <div class="tv-ob-brand"><img src="assets/openrtv-icon.svg" alt="" /></div>
+        <h2 class="tv-ob-title">Bienvenido a Open<span style="color:#00eaff;font-weight:500;">RTV</span> Colombia TV</h2>
+        <p class="tv-ob-text">Radio, TV y Memoria en un reproductor rápido y optimizado para tu televisor con control remoto.</p>
+        <div class="tv-ob-actions">
+          <button type="button" id="tv-ob-next" class="btn btn-primary" data-focusable="true">Siguiente ›</button>
+          ${tvObState.allowCancel ? '<button type="button" id="tv-ob-cancel" class="btn btn-ghost" data-focusable="true">Cancelar</button>' : ""}
+        </div>`;
+    } else if (tvObState.step === 2) {
+      body = `
+        <h2 class="tv-ob-title" style="font-size:24px;">Complementos estilo Stremio</h2>
+        <p class="tv-ob-text">Open RTV Colombia TV se distribuye sin catálogos de terceros preinstalados. Agrega únicamente las fuentes autorizadas que elijas.</p>
+        <div class="tv-ob-features">
+          <div class="tv-ob-feature"><strong>1 · Auto-configurar</strong><span>Activa catálogo bajo demanda, pódcast y 5 canales en vivo con un solo clic.</span></div>
+          <div class="tv-ob-feature"><strong>2 · Enlaces openrtv://</strong><span>Compatible con manifiestos JSON, servidores CMS y listas M3U/IPTV.</span></div>
+          <div class="tv-ob-feature"><strong>3 · Control remoto</strong><span>Navegación D-pad, búsqueda por voz y reproductor nativo Media3.</span></div>
+        </div>
+        <div class="tv-ob-actions">
+          <button type="button" id="tv-ob-prev" class="btn btn-ghost" data-focusable="true">‹ Atrás</button>
+          <button type="button" id="tv-ob-next" class="btn btn-primary" data-focusable="true">Siguiente ›</button>
+        </div>`;
+    } else if (tvObState.step === 3) {
+      body = `
+        <h2 class="tv-ob-title" style="font-size:24px;">Términos y condiciones</h2>
+        <div class="tv-ob-terms">
+          <p><strong>1. Reproductor independiente.</strong> Open RTV Colombia TV es solo una aplicación de reproducción multimedia; no aloja ni redistribuye contenido protegido.</p>
+          <p><strong>2. Responsabilidad de las fuentes.</strong> Al continuar declaras contar con autorización legal para reproducir el contenido de los complementos o URLs que configures.</p>
+          <p><strong>3. Uso personal.</strong> Open RTV Colombia TV no mantiene afiliación comercial con los proveedores externos que el usuario añada.</p>
+        </div>
+        <div class="tv-ob-actions">
+          <button type="button" id="tv-ob-prev" class="btn btn-ghost" data-focusable="true">‹ Atrás</button>
+          <button type="button" id="tv-ob-accept" class="btn btn-primary" data-focusable="true">Aceptar y continuar ›</button>
+        </div>`;
+    } else {
+      const portalUrl = getTvPortalUrl();
+      body = `
+        <h2 class="tv-ob-title" style="font-size:24px;">Configurar fuentes en TV</h2>
+        <p class="tv-ob-text">Elige cómo deseas configurar Open RTV Colombia TV. Con la primera opción todo queda listo en un clic.</p>
+        <div class="tv-ob-stack">
+          <button type="button" id="tv-ob-autoconfig" class="btn btn-primary" data-focusable="true"${tvObState.busy ? " disabled" : ""}>
+            ${tvObState.busy ? "Consultando portal…" : "⚡ Auto-configurar desde el portal (1 clic)"}
+          </button>
+          <button type="button" id="tv-ob-open-portal" class="btn btn-secondary" data-focusable="true"${tvObState.busy ? " disabled" : ""}>
+            🌐 Abrir configurador web
+          </button>
+          <button type="button" id="tv-ob-manual-url" class="btn btn-secondary" data-focusable="true"${tvObState.busy ? " disabled" : ""}>
+            🔗 Pegar URL de manifiesto o enlace openrtv://
+          </button>
+          <button type="button" id="tv-ob-demo" class="btn btn-ghost" data-focusable="true"${tvObState.busy ? " disabled" : ""}>
+            🎬 Usar catálogo libre (Creative Commons)
+          </button>
+        </div>
+        ${tvObState.portalHint ? `<div class="tv-ob-portal-hint">${esc(tvObState.portalHint)}</div>` : (portalUrl ? `<div class="tv-ob-portal-hint">Portal: ${esc(portalUrl)}?target=tv</div>` : "")}
+        ${tvObState.error ? `<div class="tv-ob-error">${esc(tvObState.error)}</div>` : ""}
+        <div class="tv-ob-actions">
+          ${tvObState.allowCancel
+            ? '<button type="button" id="tv-ob-cancel" class="btn btn-ghost" data-focusable="true">Cancelar</button>'
+            : '<button type="button" id="tv-ob-prev" class="btn btn-ghost" data-focusable="true">‹ Atrás</button>'}
+        </div>`;
+    }
+    tvOnboardingContent.innerHTML = `<div class="tv-ob-dots">${dots}</div>${body}`;
+
+    const nextBtn = document.getElementById("tv-ob-next");
+    if (nextBtn) nextBtn.addEventListener("click", () => { tvObState.step++; tvObState.focusIdx = 0; tvObState.error = ""; renderTvOnboarding(); applyFocus(); });
+    const prevBtn = document.getElementById("tv-ob-prev");
+    if (prevBtn) prevBtn.addEventListener("click", () => { tvObState.step = Math.max(1, tvObState.step - 1); tvObState.focusIdx = 0; tvObState.error = ""; renderTvOnboarding(); applyFocus(); });
+    const cancelBtn = document.getElementById("tv-ob-cancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", closeTvOnboarding);
+    const acceptBtn = document.getElementById("tv-ob-accept");
+    if (acceptBtn) {
+      acceptBtn.addEventListener("click", () => {
+        const st = API.getProviderState();
+        st.termsAccepted = true;
+        API.saveProviderState(st);
+        tvObState.termsAccepted = true;
+        tvObState.step = 4;
+        tvObState.focusIdx = 0;
+        renderTvOnboarding();
+        applyFocus();
+      });
+    }
+    const autoBtn = document.getElementById("tv-ob-autoconfig");
+    if (autoBtn) {
+      autoBtn.addEventListener("click", () => {
+        const portalUrl = getTvPortalUrl();
+        if (!portalUrl) {
+          tvObState.error = "No hay un portal configurado en esta compilación.";
+          renderTvOnboarding();
+          applyFocus();
+          return;
+        }
+        handleTvAddonDeepLink({ manifest: `${portalUrl}manifests/medios-publicos-co.json`, name: "" });
+      });
+    }
+    const portalBtn = document.getElementById("tv-ob-open-portal");
+    if (portalBtn) {
+      portalBtn.addEventListener("click", () => {
+        const portalUrl = getTvPortalUrl();
+        if (!portalUrl) {
+          tvObState.error = "No hay un portal configurado en esta compilación.";
+          renderTvOnboarding();
+          applyFocus();
+          return;
+        }
+        const tvUrl = `${portalUrl}?target=tv`;
+        const opened = Boolean(window.AndroidTV?.openExternalUrl?.(tvUrl));
+        tvObState.portalHint = opened
+          ? `Abriendo ${tvUrl} en el navegador del TV…`
+          : `Este TV no tiene navegador. Abre ${tvUrl} en tu teléfono o usa «Auto-configurar (1 clic)».`;
+        renderTvOnboarding();
+        applyFocus();
+      });
+    }
+    const manualBtn = document.getElementById("tv-ob-manual-url");
+    if (manualBtn) {
+      manualBtn.addEventListener("click", () => {
+        if (window.AndroidTV?.openNativeUrlInput) {
+          window.AndroidTV.openNativeUrlInput("");
+        } else {
+          tvObState.error = "Entrada manual no disponible en este entorno.";
+          renderTvOnboarding();
+          applyFocus();
+        }
+      });
+    }
+    const demoBtn = document.getElementById("tv-ob-demo");
+    if (demoBtn) {
+      demoBtn.addEventListener("click", () => {
+        const demo = API.createDemoProvider();
+        API.addProvider(demo, { activate: true, termsAccepted: true });
+        closeTvOnboarding();
+        showToast("Catálogo libre activado");
+        switchTab("inicio");
+      });
+    }
+  }
+
+  async function handleTvManualProviderUrl(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return;
+    const deep = API.parseOpenRtvUri?.(trimmed);
+    if (deep) {
+      handleTvAddonDeepLink(deep);
+      return;
+    }
+    if (!tvObState.open) {
+      openTvOnboarding(4);
+    }
+    tvObState.busy = true;
+    tvObState.error = "";
+    renderTvOnboarding();
+    applyFocus();
+    try {
+      const res = await API.probeProvider(trimmed, "");
+      tvObState.busy = false;
+      if (!res || !res.ok || !res.provider) {
+        tvObState.error = (res && res.error) || "No se pudo conectar con esa URL.";
+        renderTvOnboarding();
+        applyFocus();
+        return;
+      }
+      API.addProvider(res.provider, { activate: true, termsAccepted: true });
+      closeTvOnboarding();
+      showToast(`Fuente activada: ${res.provider.name}`);
+      switchTab("inicio");
+    } catch (_) {
+      tvObState.busy = false;
+      tvObState.error = "Error de red al verificar la URL.";
+      renderTvOnboarding();
+      applyFocus();
+    }
+  }
+
+  function openTvProvidersModal() {
+    previewEngine.stop();
+    tvProvState.open = true;
+    tvProvState.focusIdx = 0;
+    tvProvidersModal.classList.add("open");
+    state.focus.zone = "providers";
+    renderTvProvidersModal();
+    applyFocus();
+  }
+
+  function closeTvProvidersModal() {
+    tvProvState.open = false;
+    tvProvidersModal.classList.remove("open");
+    restoreTvMainFocus();
+  }
+
+  function renderTvProvidersModal() {
+    const st = API.getProviderState();
+    const hasDemo = st.providers.some((p) => p && p.type === "demo_cc");
+    tvProvidersContent.innerHTML = `
+      <h2 class="tv-ob-title" style="font-size:24px;">Fuentes configuradas</h2>
+      <p class="tv-ob-text" style="margin-bottom:10px;">Cambia, agrega o elimina tus complementos en este televisor.</p>
+      <div class="tv-prov-list">
+        ${st.providers.map((p) => {
+          const isActive = p.id === st.activeProviderId;
+          const sub = [providerTypeLabel(p.type), p.baseUrl || p.url].filter(Boolean).join(" · ");
+          return `<div class="tv-prov-row${isActive ? " active" : ""}">
+            <button type="button" class="tv-prov-select" data-tv-prov-use="${esc(p.id)}" data-focusable="true">
+              <div class="tv-prov-name">${esc(p.name)}${isActive ? '<span class="tv-prov-badge">Activa</span>' : ""}</div>
+              <div class="tv-prov-sub">${esc(sub)}</div>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tv-prov-del="${esc(p.id)}" data-focusable="true">Eliminar</button>
+          </div>`;
+        }).join("") || '<p class="tv-ob-text">Aún no hay fuentes configuradas.</p>'}
+      </div>
+      <div class="tv-ob-actions">
+        <button type="button" id="tv-prov-add" class="btn btn-primary" data-focusable="true">+ Agregar fuente</button>
+        ${!hasDemo ? '<button type="button" id="tv-prov-demo" class="btn btn-secondary" data-focusable="true">Agregar catálogo libre</button>' : ""}
+        <button type="button" id="tv-prov-close" class="btn btn-ghost" data-focusable="true">Cerrar</button>
+      </div>`;
+
+    tvProvidersContent.querySelectorAll("[data-tv-prov-use]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        API.setActiveProvider(btn.dataset.tvProvUse);
+        closeTvProvidersModal();
+        showToast("Fuente activada");
+        switchTab("inicio");
+      });
+    });
+    tvProvidersContent.querySelectorAll("[data-tv-prov-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = API.removeProvider(btn.dataset.tvProvDel);
+        if (!next.providers.length) {
+          closeTvProvidersModal();
+          openTvOnboarding(4);
+          return;
+        }
+        renderTvProvidersModal();
+        applyFocus();
+      });
+    });
+    const addBtn = document.getElementById("tv-prov-add");
+    if (addBtn) addBtn.addEventListener("click", () => { tvProvState.open = false; tvProvidersModal.classList.remove("open"); openTvOnboarding(4); });
+    const demoBtn = document.getElementById("tv-prov-demo");
+    if (demoBtn) demoBtn.addEventListener("click", () => { API.addProvider(API.createDemoProvider(), { activate: true, termsAccepted: true }); closeTvProvidersModal(); switchTab("inicio"); });
+    const closeBtn = document.getElementById("tv-prov-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeTvProvidersModal);
+  }
+
+  function closeTvAddonModal() {
+    tvAddonState.open = false;
+    tvAddonState.loading = false;
+    tvAddonState.provider = null;
+    tvAddonState.error = "";
+    tvAddonModal.classList.remove("open");
+    if (tvObState.open) {
+      state.focus.zone = "onboarding";
+      applyFocus();
+    } else if (tvProvState.open) {
+      state.focus.zone = "providers";
+      applyFocus();
+    } else {
+      restoreTvMainFocus();
+    }
+  }
+
+  function renderTvAddonModal() {
+    if (tvAddonState.loading) {
+      tvAddonContent.innerHTML = `
+        <h2 class="tv-ob-title" style="font-size:22px;">Leyendo complemento…</h2>
+        <p class="tv-ob-text">Verificando el manifiesto externo de forma segura.</p>
+        <div class="tv-ob-actions">
+          <button type="button" id="tv-addon-cancel" class="btn btn-ghost" data-focusable="true">Cancelar</button>
+        </div>`;
+      const cancelBtn = document.getElementById("tv-addon-cancel");
+      if (cancelBtn) cancelBtn.addEventListener("click", closeTvAddonModal);
+      return;
+    }
+    if (tvAddonState.error || !tvAddonState.provider) {
+      tvAddonContent.innerHTML = `
+        <h2 class="tv-ob-title" style="font-size:22px;">No se pudo instalar</h2>
+        <div class="tv-ob-error">${esc(tvAddonState.error || "Configuración inválida.")}</div>
+        <div class="tv-ob-actions">
+          <button type="button" id="tv-addon-close" class="btn btn-primary" data-focusable="true">Cerrar</button>
+        </div>`;
+      const closeBtn = document.getElementById("tv-addon-close");
+      if (closeBtn) closeBtn.addEventListener("click", closeTvAddonModal);
+      return;
+    }
+    const p = tvAddonState.provider;
+    const modLabels = { movies: "Películas", series: "Series", live: "En Vivo", podcast: "Pódcast", kids: "Infantil" };
+    const enabledMods = p.modules
+      ? Object.entries(p.modules).filter(([, v]) => Boolean(v)).map(([k]) => modLabels[k]).filter(Boolean)
+      : [];
+    const hostLine = p.baseUrl || p.url || "";
+    const liveCount = (Array.isArray(p.liveTermIds) ? p.liveTermIds.length : 0) + (Array.isArray(p.extraLive) ? p.extraLive.length : 0);
+    tvAddonContent.innerHTML = `
+      <h2 class="tv-ob-title" style="font-size:24px;">Instalar complemento</h2>
+      <p class="tv-ob-text" style="margin-bottom:8px;">Confirma los datos para activarlo en Open RTV Colombia TV.</p>
+      <div class="tv-addon-box">
+        <div class="tv-prov-name">${esc(p.name)} <span class="tv-prov-badge">v${esc(p.version || "1.0.0")}</span></div>
+        ${p.description ? `<div style="margin-top:6px;">${esc(p.description)}</div>` : ""}
+        <div class="tv-addon-meta">
+          <span><strong>Tipo:</strong> ${esc(providerTypeLabel(p.type))}</span>
+          ${hostLine ? `<span><strong>Origen:</strong> ${esc(hostLine)}</span>` : ""}
+          ${liveCount > 0 ? `<span><strong>Canales en vivo:</strong> ${liveCount} señales configuradas</span>` : ""}
+          ${enabledMods.length ? `<span><strong>Módulos:</strong> ${esc(enabledMods.join(" · "))}</span>` : ""}
+        </div>
+      </div>
+      <div class="tv-ob-actions">
+        <button type="button" id="tv-addon-install" class="btn btn-primary" data-focusable="true">⚡ Instalar y activar</button>
+        <button type="button" id="tv-addon-cancel" class="btn btn-ghost" data-focusable="true">Cancelar</button>
+      </div>`;
+    const installBtn = document.getElementById("tv-addon-install");
+    if (installBtn) {
+      installBtn.addEventListener("click", () => {
+        API.addProvider(p, { activate: true, termsAccepted: true });
+        tvAddonState.open = false;
+        tvAddonState.provider = null;
+        tvAddonModal.classList.remove("open");
+        tvObState.open = false;
+        tvOnboardingModal.classList.remove("open");
+        tvProvState.open = false;
+        tvProvidersModal.classList.remove("open");
+        showToast(`Complemento activado: ${p.name}`);
+        switchTab("inicio");
+      });
+    }
+    const cancelBtn = document.getElementById("tv-addon-cancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", closeTvAddonModal);
+  }
+
+  async function handleTvAddonDeepLink(payload) {
+    if (!payload) return;
+    previewEngine.stop();
+    tvAddonState.open = true;
+    tvAddonState.error = "";
+    tvAddonState.provider = null;
+    tvAddonState.focusIdx = 0;
+    tvAddonModal.classList.add("open");
+    state.focus.zone = "addon";
+
+    if (payload.config) {
+      tvAddonState.loading = false;
+      const decoded = API.decodeAddonConfig(payload.config);
+      if (!decoded || !decoded.ok || !decoded.provider) {
+        tvAddonState.error = (decoded && decoded.error) || "Configuración de complemento inválida.";
+      } else {
+        tvAddonState.provider = decoded.provider;
+      }
+      renderTvAddonModal();
+      applyFocus();
+      return;
+    }
+
+    if (payload.manifest) {
+      tvAddonState.loading = true;
+      renderTvAddonModal();
+      applyFocus();
+      try {
+        const res = await API.probeProvider(payload.manifest, payload.name || "");
+        tvAddonState.loading = false;
+        if (!res || !res.ok || !res.provider) {
+          tvAddonState.error = (res && res.error) || "No se pudo leer el manifiesto.";
+        } else {
+          tvAddonState.provider = res.provider;
+        }
+      } catch (_) {
+        tvAddonState.loading = false;
+        tvAddonState.error = "Error de red al descargar el manifiesto del complemento.";
+      }
+      renderTvAddonModal();
+      applyFocus();
+    }
   }
 
   /* ===================== Delegated Dynamic DOM Events ===================== */
@@ -2669,6 +3137,30 @@
 
   function applyFocus() {
     const f = state.focus;
+    if (f.zone === "addon" && tvAddonModal.classList.contains("open")) {
+      const els = getOverlayFocusables(tvAddonModal);
+      if (els.length) {
+        tvAddonState.focusIdx = Math.max(0, Math.min(els.length - 1, tvAddonState.focusIdx));
+        setFocusEl(els[tvAddonState.focusIdx]);
+      }
+      return;
+    }
+    if (f.zone === "providers" && tvProvidersModal.classList.contains("open")) {
+      const els = getOverlayFocusables(tvProvidersModal);
+      if (els.length) {
+        tvProvState.focusIdx = Math.max(0, Math.min(els.length - 1, tvProvState.focusIdx));
+        setFocusEl(els[tvProvState.focusIdx]);
+      }
+      return;
+    }
+    if (f.zone === "onboarding" && tvOnboardingModal.classList.contains("open")) {
+      const els = getOverlayFocusables(tvOnboardingModal);
+      if (els.length) {
+        tvObState.focusIdx = Math.max(0, Math.min(els.length - 1, tvObState.focusIdx));
+        setFocusEl(els[tvObState.focusIdx]);
+      }
+      return;
+    }
     if (f.zone === "exit" && exitModal.classList.contains("open")) {
       const els = getExitFocusables();
       f.exitIdx = Math.max(0, Math.min(els.length - 1, f.exitIdx));
@@ -2746,6 +3238,30 @@
       setBusy(false);
       return true;
     }
+    if (tvAddonModal.classList.contains("open")) {
+      closeTvAddonModal();
+      return true;
+    }
+    if (tvProvidersModal.classList.contains("open")) {
+      closeTvProvidersModal();
+      return true;
+    }
+    if (tvOnboardingModal.classList.contains("open")) {
+      if (tvObState.step > 1) {
+        tvObState.step--;
+        tvObState.focusIdx = 0;
+        tvObState.error = "";
+        renderTvOnboarding();
+        applyFocus();
+        return true;
+      }
+      if (tvObState.allowCancel) {
+        closeTvOnboarding();
+        return true;
+      }
+      openExitDialog();
+      return true;
+    }
     if (exitModal.classList.contains("open")) {
       closeExitDialog();
       return true;
@@ -2800,6 +3316,33 @@
     if (key === "Enter") {
       if (f.zone === "modal" && !getModalFocusables().includes(currentFocusedEl)) applyFocus();
       if (currentFocusedEl && currentFocusedEl.isConnected) currentFocusedEl.click();
+      return;
+    }
+
+    if (f.zone === "addon") {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
+        const ref = { val: tvAddonState.focusIdx };
+        moveLinearOverlayFocus(tvAddonModal, ref, key);
+        tvAddonState.focusIdx = ref.val;
+      }
+      return;
+    }
+
+    if (f.zone === "providers") {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
+        const ref = { val: tvProvState.focusIdx };
+        moveLinearOverlayFocus(tvProvidersModal, ref, key);
+        tvProvState.focusIdx = ref.val;
+      }
+      return;
+    }
+
+    if (f.zone === "onboarding") {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
+        const ref = { val: tvObState.focusIdx };
+        moveLinearOverlayFocus(tvOnboardingModal, ref, key);
+        tvObState.focusIdx = ref.val;
+      }
       return;
     }
 
@@ -2944,6 +3487,10 @@
   tvRail.querySelectorAll("[data-action='tab']").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+  document.getElementById("rail-providers").addEventListener("click", () => {
+    tvRail.classList.remove("expanded");
+    openTvProvidersModal();
+  });
   document.getElementById("rail-refresh").addEventListener("click", () => {
     tvRail.classList.remove("expanded");
     refreshCurrentTab({ silent: false });
@@ -2977,6 +3524,8 @@
       }
     },
     onPlaybackResult: onPlaybackResult,
+    onAddonDeepLink: handleTvAddonDeepLink,
+    onManualProviderUrl: handleTvManualProviderUrl,
     onAppResume: onAppResume,
     releaseBackgroundPreview: () => {
       if (!isDetailPreviewVisible()) previewEngine.stop();
@@ -2987,5 +3536,10 @@
   };
 
   // Boot
-  loadAndRenderCurrentTab();
+  if (!API.getActiveProvider()) {
+    updateRailUI();
+    openTvOnboarding();
+  } else {
+    loadAndRenderCurrentTab();
+  }
 })();

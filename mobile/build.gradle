@@ -24,7 +24,7 @@ android {
         targetSdk 35
         versionCode 3
         versionName "1.0.2"
-        def addonPortalUrl = System.getenv("OPENRTV_ADDON_PORTAL_URL") ?: "https://openrtv-colombia.github.io/addons/"
+        def addonPortalUrl = System.getenv("OPENRTV_ADDON_PORTAL_URL") ?: "https://chibchombiano26.github.io/rtvcplay-android-tv/"
         buildConfigField "String", "ADDON_PORTAL_URL", "\"${addonPortalUrl}\""
     }
 

@@ -183,6 +183,73 @@
       max-height: 76px;
       overflow-y: auto;
     }
+    .target-switch {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 0 0 14px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid var(--border);
+    }
+    .target-btn {
+      min-height: 38px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .target-btn.active {
+      background: rgba(0, 234, 255, 0.18);
+      color: var(--cyan);
+      box-shadow: inset 0 0 0 1px rgba(0, 234, 255, 0.35);
+    }
+    .tv-hint-box {
+      margin: 12px 0 0;
+      padding: 11px 13px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .tv-hint-box strong { color: #fff; }
+    .manifest-row {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .manifest-url {
+      flex: 1 1 220px;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--cyan);
+      word-break: break-all;
+    }
+    .btn-mini {
+      min-height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 234, 255, 0.35);
+      background: rgba(0, 234, 255, 0.12);
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
     .notice {
       margin-top: 16px;
       padding: 10px 12px;
@@ -212,8 +279,21 @@
     </div>
     <p class="subtitle">Con <strong>un solo botón</strong> configuras todo el catálogo bajo demanda, pódcast, infantil y los <strong>5 canales de TV y radio en vivo</strong> en <strong>Open RTV Colombia</strong>.</p>
 
+    <div class="target-switch" role="tablist" aria-label="Selecciona tu dispositivo">
+      <button id="target-mobile" class="target-btn active" type="button" role="tab" aria-selected="true">📱 Móvil / Tablet</button>
+      <button id="target-tv" class="target-btn" type="button" role="tab" aria-selected="false">📺 Android TV</button>
+    </div>
+
     <a id="install-btn" class="btn btn-primary" href="#">⚡ Configurar todo en Open RTV Colombia</a>
     <button id="copy-btn" class="btn btn-secondary" type="button">📋 Copiar enlace openrtv://</button>
+
+    <div id="tv-hint" class="tv-hint-box" style="display:none">
+      <strong>¿Configurando un Android TV?</strong> Desde la app de TV pulsa <em>«⚡ Auto-configurar (1 clic)»</em>, o pega esta URL de manifiesto con la app <strong>Google TV Remote</strong>:
+      <div class="manifest-row">
+        <span id="manifest-url-text" class="manifest-url"></span>
+        <button id="copy-manifest-btn" class="btn-mini" type="button">Copiar URL</button>
+      </div>
+    </div>
 
     <div id="channels-preview" class="channels-box">
       <div class="channels-title">5 canales en vivo incluidos</div>
@@ -277,9 +357,28 @@
     const nameEl = document.getElementById("addon-name");
     const installBtn = document.getElementById("install-btn");
     const copyBtn = document.getElementById("copy-btn");
+    const targetMobileBtn = document.getElementById("target-mobile");
+    const targetTvBtn = document.getElementById("target-tv");
+    const tvHintEl = document.getElementById("tv-hint");
+    const manifestUrlText = document.getElementById("manifest-url-text");
+    const copyManifestBtn = document.getElementById("copy-manifest-btn");
     const previewEl = document.getElementById("preview-link");
     const channelsPreview = document.getElementById("channels-preview");
     const toastEl = document.getElementById("toast");
+
+    const params = new URLSearchParams(window.location.search || "");
+    const isTvUa = /android.*(tv|aft|bravia|shield|mibox|chromecast|leanback)/i.test(navigator.userAgent || "");
+    let selectedTarget = params.get("target") === "tv" || (params.get("target") !== "mobile" && isTvUa) ? "tv" : "mobile";
+
+    function resolveManifestUrl() {
+      try {
+        return new URL("manifests/medios-publicos-co.json", window.location.href).href;
+      } catch (_) {
+        return "manifests/medios-publicos-co.json";
+      }
+    }
+    const DEFAULT_MANIFEST_URL = resolveManifestUrl();
+    manifestUrlText.textContent = DEFAULT_MANIFEST_URL;
 
     const PUBLIC_CO_HLS = "https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8";
     const PUBLIC_CO_LIVE_TERMS = [68, 73, 70, 71];
@@ -349,12 +448,41 @@
       const encoded = encodeURIComponent(base64UrlEncode(JSON.stringify(cfg)));
       lastSchemeLink = "openrtv://install?config=" + encoded;
 
+      const isTv = selectedTarget === "tv";
+      targetMobileBtn.classList.toggle("active", !isTv);
+      targetMobileBtn.setAttribute("aria-selected", String(!isTv));
+      targetTvBtn.classList.toggle("active", isTv);
+      targetTvBtn.setAttribute("aria-selected", String(isTv));
+      tvHintEl.style.display = (isTv && preset === "public_co") ? "block" : "none";
+
+      const pkg = isTv ? "com.openrtv.colombia.tv" : "com.openrtv.colombia.mobile";
       const isAndroid = /android/i.test(navigator.userAgent || "");
+      installBtn.textContent = isTv
+        ? "⚡ Configurar todo en Open RTV Colombia TV"
+        : "⚡ Configurar todo en Open RTV Colombia";
       installBtn.href = isAndroid
-        ? "intent://install?config=" + encoded + "#Intent;scheme=openrtv;package=com.openrtv.colombia.mobile;end"
+        ? "intent://install?config=" + encoded + "#Intent;scheme=openrtv;package=" + pkg + ";end"
         : lastSchemeLink;
       previewEl.textContent = lastSchemeLink;
     }
+
+    targetMobileBtn.addEventListener("click", () => {
+      selectedTarget = "mobile";
+      refresh();
+    });
+    targetTvBtn.addEventListener("click", () => {
+      selectedTarget = "tv";
+      refresh();
+    });
+    copyManifestBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(DEFAULT_MANIFEST_URL);
+        toastEl.textContent = "URL del manifiesto copiada al portapapeles";
+      } catch (_) {
+        toastEl.textContent = "Selecciona y copia la URL del recuadro";
+      }
+      setTimeout(() => { toastEl.textContent = ""; }, 2600);
+    });
 
     presetEl.addEventListener("change", () => {
       const v = presetEl.value;

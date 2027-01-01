@@ -2796,7 +2796,8 @@
     } else if (action === "ob-open-portal") {
       const portalUrl = window.AndroidMobile?.getAddonPortalUrl?.() || "";
       if (portalUrl) {
-        openExternalUrl(portalUrl);
+        const sep = portalUrl.includes("?") ? "&" : "?";
+        openExternalUrl(portalUrl.includes("target=") ? portalUrl : `${portalUrl}${sep}target=mobile`);
       } else {
         showToast("Configurador web no disponible en este entorno.");
       }
@@ -3107,8 +3108,16 @@
     obState.url = (urlEl ? urlEl.value : obState.url).trim();
     obState.name = (nameEl ? nameEl.value : obState.name).trim();
     if (!obState.url) {
-      obState.error = "Ingresa una URL HTTPS válida.";
+      obState.error = "Ingresa una URL HTTPS válida o un enlace openrtv://.";
       renderOnboarding();
+      return;
+    }
+    const deepPayload = API.parseOpenRtvUri?.(obState.url);
+    if (deepPayload) {
+      obState.url = "";
+      obState.name = "";
+      closeOnboarding();
+      handleAddonDeepLink(deepPayload);
       return;
     }
     obState.busy = true;

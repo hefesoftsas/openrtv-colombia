@@ -89,7 +89,9 @@
 
   function readProviderState() {
     try {
-      const nativeRaw = window.AndroidMobile?.getProviderStateJson?.();
+      const nativeRaw =
+        window.AndroidMobile?.getProviderStateJson?.() ||
+        window.AndroidTV?.getProviderStateJson?.();
       if (nativeRaw) {
         const parsed = JSON.parse(nativeRaw);
         if (parsed && Array.isArray(parsed.providers)) {
@@ -129,6 +131,9 @@
     } catch (_) {}
     try {
       window.AndroidMobile?.saveProviderStateJson?.(serialized);
+    } catch (_) {}
+    try {
+      window.AndroidTV?.saveProviderStateJson?.(serialized);
     } catch (_) {}
     const active = clean.providers.find((p) => p && p.id === clean.activeProviderId) || null;
     cachedBaseHls = (active && active.baseUrlHls && active.baseUrlHls.includes("[node:field_asset_id]"))
@@ -404,6 +409,21 @@
       };
     }
     return null;
+  }
+
+  function parseOpenRtvUri(raw) {
+    const s = String(raw || "").trim();
+    if (!/^openrtv:\/\//i.test(s)) return null;
+    try {
+      const u = new URL(s);
+      const manifest = (u.searchParams.get("manifest") || u.searchParams.get("url") || "").trim();
+      const config = (u.searchParams.get("config") || "").trim();
+      const name = (u.searchParams.get("name") || "").trim();
+      if (!manifest && !config) return null;
+      return { manifest, config, name };
+    } catch (_) {
+      return null;
+    }
   }
 
   function decodeAddonConfig(b64) {
@@ -2591,6 +2611,7 @@
     createDemoProvider,
     probeProvider,
     decodeAddonConfig,
+    parseOpenRtvUri,
     getActiveCmsBaseUrl
   };
 })();

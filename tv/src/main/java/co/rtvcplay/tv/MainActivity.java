@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
+import co.rtvcplay.core.ProviderStore;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -50,6 +51,7 @@ public class MainActivity extends Activity {
     private VoiceSearchController voiceController;
     private boolean pageLoaded = false;
     private String pendingVoiceQuery = null;
+    private String pendingAddonDeepLinkJson = null;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -127,6 +129,7 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 pageLoaded = true;
                 flushPendingVoiceQuery();
+                flushPendingAddonDeepLink();
             }
         });
 
@@ -174,6 +177,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         handleSearchIntent(getIntent());
+        handleAddonDeepLinkIntent(getIntent());
         webView.requestFocus();
         webView.loadUrl(APP_URL);
     }
@@ -213,6 +217,61 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleSearchIntent(intent);
+        handleAddonDeepLinkIntent(intent);
+    }
+
+    private void handleAddonDeepLinkIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri data = intent.getData();
+        if (data == null || !"openrtv".equalsIgnoreCase(data.getScheme())) return;
+        String manifest = data.getQueryParameter("manifest");
+        if (TextUtils.isEmpty(manifest)) manifest = data.getQueryParameter("url");
+        String config = data.getQueryParameter("config");
+        String name = data.getQueryParameter("name");
+        if (TextUtils.isEmpty(manifest) && TextUtils.isEmpty(config)) return;
+        try {
+            pendingAddonDeepLinkJson = new JSONObject()
+                    .put("manifest", manifest == null ? "" : manifest.trim())
+                    .put("config", config == null ? "" : config.trim())
+                    .put("name", name == null ? "" : name.trim())
+                    .toString();
+        } catch (Exception ignored) {
+            return;
+        }
+        intent.setData(null);
+        if (pageLoaded && webView != null) {
+            webView.postDelayed(this::flushPendingAddonDeepLink, 140);
+        }
+    }
+
+    private void flushPendingAddonDeepLink() {
+        if (webView == null || !pageLoaded || TextUtils.isEmpty(pendingAddonDeepLinkJson)) return;
+        String payload = JSONObject.quote(pendingAddonDeepLinkJson);
+        pendingAddonDeepLinkJson = null;
+        dispatchJs("window.RTVC_TV && window.RTVC_TV.onAddonDeepLink && window.RTVC_TV.onAddonDeepLink(JSON.parse(" + payload + "));");
+    }
+
+    private boolean openExternalUrl(final String rawUrl) {
+        if (TextUtils.isEmpty(rawUrl)) return false;
+        final Uri uri;
+        try {
+            uri = Uri.parse(rawUrl.trim());
+        } catch (Exception e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) return false;
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (intent.resolveActivity(getPackageManager()) == null) {
+            return false;
+        }
+        runOnUiThread(() -> {
+            try {
+                startActivity(intent);
+            } catch (Exception ignored) {}
+        });
+        return true;
     }
 
     private void handleSearchIntent(Intent intent) {
@@ -371,7 +430,7 @@ public class MainActivity extends Activity {
             wrap.addView(input, lp);
 
             final AlertDialog dialog = new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle("Buscar en RTVCPlay")
+                    .setTitle("Buscar en Open RTV Colombia")
                     .setView(wrap)
                     .setPositiveButton("Buscar", (d, w) -> {
                         String q = input.getText() != null ? input.getText().toString().trim() : "";
@@ -388,6 +447,59 @@ public class MainActivity extends Activity {
                     String quoted = JSONObject.quote(q);
                     dialog.dismiss();
                     dispatchJs("window.RTVC_TV && window.RTVC_TV.setSearchQuery && window.RTVC_TV.setSearchQuery(" + quoted + ");");
+                    return true;
+                }
+                return false;
+            });
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            }
+            dialog.show();
+            input.requestFocus();
+        });
+    }
+
+    private void openNativeUrlInputDialog(final String initialUrl) {
+        runOnUiThread(() -> {
+            final EditText input = new EditText(MainActivity.this);
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            input.setSingleLine(true);
+            input.setImeOptions(EditorInfo.IME_ACTION_GO);
+            input.setHint("https://... o openrtv://install?config=...");
+            input.setTextColor(Color.WHITE);
+            input.setHintTextColor(Color.parseColor("#A1A1AA"));
+            if (!TextUtils.isEmpty(initialUrl)) {
+                input.setText(initialUrl);
+                input.setSelection(initialUrl.length());
+            }
+
+            FrameLayout wrap = new FrameLayout(MainActivity.this);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+            int pad = Math.round(getResources().getDisplayMetrics().density * 20);
+            lp.setMargins(pad, pad / 2, pad, pad / 4);
+            wrap.addView(input, lp);
+
+            final AlertDialog dialog = new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("URL del manifiesto o proveedor")
+                    .setView(wrap)
+                    .setPositiveButton("Conectar", (d, w) -> {
+                        String val = input.getText() != null ? input.getText().toString().trim() : "";
+                        String quoted = JSONObject.quote(val);
+                        dispatchJs("window.RTVC_TV && window.RTVC_TV.onManualProviderUrl && window.RTVC_TV.onManualProviderUrl(" + quoted + ");");
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .create();
+
+            input.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_GO
+                        || actionId == EditorInfo.IME_ACTION_DONE
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    String val = input.getText() != null ? input.getText().toString().trim() : "";
+                    String quoted = JSONObject.quote(val);
+                    dialog.dismiss();
+                    dispatchJs("window.RTVC_TV && window.RTVC_TV.onManualProviderUrl && window.RTVC_TV.onManualProviderUrl(" + quoted + ");");
                     return true;
                 }
                 return false;
@@ -514,6 +626,34 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String consumePrefetchedHome() {
             return CmsPrefetcher.consumeHome();
+        }
+
+        @JavascriptInterface
+        public String getAddonPortalUrl() {
+            return BuildConfig.ADDON_PORTAL_URL;
+        }
+
+        @JavascriptInterface
+        public String getProviderStateJson() {
+            return ProviderStore.getStateJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void saveProviderStateJson(String json) {
+            ProviderStore.saveStateJson(MainActivity.this, json);
+            if (!TextUtils.isEmpty(ProviderStore.getActiveCmsBaseUrl(MainActivity.this))) {
+                CmsPrefetcher.prefetchHome(MainActivity.this);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean openExternalUrl(String url) {
+            return MainActivity.this.openExternalUrl(url);
+        }
+
+        @JavascriptInterface
+        public void openNativeUrlInput(String currentUrl) {
+            openNativeUrlInputDialog(currentUrl);
         }
 
         @JavascriptInterface

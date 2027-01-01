@@ -2118,3 +2118,247 @@ body.kids-mode .kids-banner {
 #person-sources {
   margin-top: 16px;
 }
+
+/* ================= Onboarding / Providers / Addon Modals (TV D-Pad) ================= */
+.tv-addon-overlay {
+  z-index: 320;
+  background: rgba(8, 10, 14, 0.94);
+}
+
+.tv-ob-card,
+.tv-prov-card {
+  width: min(760px, 92vw);
+  max-height: 90vh;
+  padding: 28px 32px;
+  border-radius: 22px;
+  background: #1b1d22;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.85);
+}
+
+.tv-ob-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.tv-ob-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: width 160ms ease, background 160ms ease;
+}
+
+.tv-ob-dot.done {
+  background: rgba(0, 234, 255, 0.48);
+}
+
+.tv-ob-dot.active {
+  width: 28px;
+  background: #00eaff;
+}
+
+.tv-ob-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.tv-ob-brand img {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+}
+
+.tv-ob-title {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+  color: #fff;
+}
+
+.tv-ob-text {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  color: #c2cad6;
+}
+
+.tv-ob-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 22px;
+}
+
+.tv-ob-feature {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tv-ob-feature strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #00eaff;
+  font-size: 14px;
+}
+
+.tv-ob-feature span {
+  display: block;
+  color: #c2cad6;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.tv-ob-terms {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d6dce6;
+}
+
+.tv-ob-terms p {
+  margin: 0 0 8px;
+}
+
+.tv-ob-terms p:last-child {
+  margin-bottom: 0;
+}
+
+.tv-ob-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.tv-ob-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tv-ob-stack .btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 46px;
+}
+
+.tv-ob-portal-hint {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(0, 155, 219, 0.12);
+  border: 1px solid rgba(0, 234, 255, 0.25);
+  color: #d9f8ff;
+  font-size: 12.5px;
+  text-align: center;
+  word-break: break-all;
+}
+
+.tv-ob-error {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+  font-size: 13px;
+  text-align: center;
+}
+
+.tv-prov-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.tv-prov-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tv-prov-row.active {
+  border-color: rgba(0, 234, 255, 0.55);
+  background: rgba(0, 155, 219, 0.14);
+}
+
+.tv-prov-select {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.tv-prov-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.tv-prov-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #00eaff;
+  color: #061018;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tv-prov-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: #b8c0cc;
+  word-break: break-all;
+}
+
+.tv-addon-box {
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(0, 155, 219, 0.1);
+  border: 1px solid rgba(0, 234, 255, 0.25);
+  color: #e6f4f8;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.tv-addon-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #c2cad6;
+}
+
+.tv-addon-overlay [data-focusable="true"].tv-focused {
+  outline: 3px solid #00eaff !important;
+  outline-offset: 2px;
+  transform: scale(1.02);
+}

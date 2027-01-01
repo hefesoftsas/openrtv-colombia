@@ -11,7 +11,7 @@ Monorepo multiplataforma de **Open RTV Colombia**: reproductor nativo para **And
 | `:tv` (`tv/`) | App Android para **Android TV / Google TV** (`com.openrtv.colombia.tv`) con navegación D-pad y reproductor profesional | APK / AAB en `dist/` |
 | `web/` | Cliente **Web / PWA** compilado con Bun y servido por Node.js (HTTP/2 con TLS, Brotli/gzip, SEO y reto ALTCHA) | `web/build/` + servidor `node server.mjs` |
 | `desktop/` | App de **Escritorio** con Tauri 2 + sidecar de Bun para **macOS, Windows y Linux** | `.dmg`, `.app`, `.exe` (NSIS), `.deb`, `.AppImage` |
-| `addon-portal/` | **Configurador web externo** estilo Stremio/Torrentio con enlace `openrtv://install?config=...` (vive fuera del APK) | Sitio estático (GitHub Pages / Cloudflare Pages) |
+| `addon-portal/` | **Configurador web externo** estilo Stremio/Torrentio para **Android y Android TV** con enlaces `openrtv://install?config=...` (vive fuera del APK) | [GitHub Pages](https://chibchombiano26.github.io/rtvcplay-android-tv/) |
 | `supabase/` | **6 migraciones SQL** (esquema privado `rtvc_private`, RLS, RPCs `SECURITY DEFINER`, `pg_cron` y ALTCHA) — ver [`supabase/README.md`](supabase/README.md) | Backend opcional de comunidad |
 
 ## Requisitos previos
@@ -140,11 +140,11 @@ Los instaladores se generan en `desktop/src-tauri/target/release/bundle/`.
 
 ### 5. Portal configurador de complementos (`addon-portal/`)
 
-El portal web vive **fuera** del APK para que la app Android se compile sin catálogos ni URLs de terceros preinstalados.
-1. Publica el contenido de `addon-portal/` (`index.html` y `manifests/`) en **GitHub Pages** o **Cloudflare Pages**.
-2. Compila `:mobile` apuntando a tu URL pública con `OPENRTV_ADDON_PORTAL_URL`.
+El portal web vive **fuera** de los APKs y se publica automáticamente en GitHub Pages mediante [`.github/workflows/pages.yml`](.github/workflows/pages.yml):
+- Portal interactivo (Móvil / Tablet y Android TV): `https://chibchombiano26.github.io/rtvcplay-android-tv/`
+- Manifiesto directo (usado por *Auto-configurar 1 clic* en TV): `https://chibchombiano26.github.io/rtvcplay-android-tv/manifests/medios-publicos-co.json`
 
-Consulta [`addon-portal/README.md`](addon-portal/README.md) para el paso a paso.
+Para alojar tu propio fork, publica `addon-portal/` en GitHub Pages o Cloudflare Pages y compila con `OPENRTV_ADDON_PORTAL_URL`. Consulta [`addon-portal/README.md`](addon-portal/README.md).
 
 ---
 
@@ -172,7 +172,7 @@ Plantilla completa en [`.env.example`](.env.example):
 | --- | --- | --- |
 | `RTVC_SUPABASE_URL` | Android, Web, Desktop | URL del proyecto (`https://<ref>.supabase.co`) |
 | `RTVC_SUPABASE_PUBLISHABLE_KEY` | Android, Web, Desktop | Clave pública moderna (`sb_publishable_...`). Nunca usar `service_role` |
-| `OPENRTV_ADDON_PORTAL_URL` | Android (`:mobile`) | URL HTTPS del portal configurador externo |
+| `OPENRTV_ADDON_PORTAL_URL` | Android (`:mobile`, `:tv`) | URL HTTPS del portal configurador externo |
 | `RTVC_KEYSTORE_PATH` / `RTVC_KEYSTORE_PASS` / `RTVC_KEY_ALIAS` / `RTVC_KEY_PASS` | Android (`:mobile`, `:tv`) | Alternativa por entorno a `keystore.properties` |
 | `RTVC_WEB_HOST` / `PORT` | Web | Interfaz y puerto del servidor Node.js (por defecto `127.0.0.1:4173`) |
 | `RTVC_WEB_PUBLIC_ORIGIN` | Web | Origen HTTPS público (activa canonical URLs, `robots.txt` y `sitemap.xml`) |
