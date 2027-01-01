@@ -83,7 +83,7 @@ const scripts = [
   '  <!-- app-config -->',
   '  <script defer src="' + assetPath(versioned('/app.js')) + '"></script>'
 ];
-const bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
+const bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path data-news-bell-on hidden d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/><path data-news-bell-off d="M3 3l18 18M9 3.8A6 6 0 0 1 18 9v3.5M6 7.5V13l-2 4h13m-7 4h4"/></svg>';
 if (exportPages) {
   const settings = { basePath, backendOrigin, hls: assetPath(versioned('/hls.light.min.js')),
     altcha: assetPath(versioned('/altcha.js')) };

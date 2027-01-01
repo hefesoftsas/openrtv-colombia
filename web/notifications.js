@@ -44,6 +44,16 @@
   }
 
   function paint() {
+    const permission = "Notification" in window ? Notification.permission : null;
+    const active = permission === "granted" && (publicKey ? enabled : true);
+    const label = active ? "Notificaciones activadas"
+      : permission === "denied" ? "Notificaciones bloqueadas" : "Notificaciones desactivadas";
+    for (const button of buttons) {
+      button.querySelector("[data-news-bell-on]").toggleAttribute("hidden", !active);
+      button.querySelector("[data-news-bell-off]").toggleAttribute("hidden", active);
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    }
     const denied = supported && Notification.permission === "denied";
     change.hidden = !supported || denied;
     change.disabled = busy || !registration;
@@ -107,6 +117,10 @@
     else place();
   });
   window.addEventListener("scroll", place, { passive: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) paint(); });
+  navigator.permissions?.query?.({ name: "notifications" })
+    .then(permission => permission.addEventListener("change", paint))
+    .catch(() => {});
   paint();
   if (!supported) return;
 
