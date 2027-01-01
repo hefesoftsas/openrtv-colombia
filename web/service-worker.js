@@ -27,7 +27,10 @@ self.addEventListener("install", (event) => {
     await cache.addAll(files);
     const home = await cache.match(basePath);
     const html = await home.text();
-    const pictures = new Set(html.match(/\/artwork\/[0-9a-f]{20}/g) || []);
+    const pictures = new Set(Array.from(
+      html.matchAll(/<link rel="preload" as="image" href="(\/artwork\/[0-9a-f]{20})"/g),
+      ([, path]) => path
+    ));
     await Promise.allSettled([...pictures].map(async (path) => {
       const { write } = await loadArtwork(new Request(new URL(path, self.location.origin)));
       await write;
