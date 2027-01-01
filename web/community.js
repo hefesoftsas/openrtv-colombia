@@ -19,6 +19,11 @@
   }
   const available = Boolean(publicKey && seed && crypto.subtle);
   const validTitle = (id) => /^[1-9][0-9]{0,8}$/.test(String(id));
+  const configuredCatalog = () => {
+    const provider = window.RTVC_WEB_CONFIG.provider;
+    return !provider || window.RTVC_API?.getActiveProvider()?.id === provider.id;
+  };
+  const canDiscuss = (id) => available && validTitle(id) && configuredCatalog();
   const marker = async (scope) => available
     ? hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed + ":" + scope))))
     : "";
@@ -294,12 +299,12 @@
 
   window.RTVC_COMMUNITY = {
     discussion,
-    canDiscuss: (id) => available && validTitle(id),
-    getRankingsUrl: () => supabaseUrl,
+    canDiscuss,
+    getRankingsUrl: () => configuredCatalog() ? supabaseUrl : "",
     getSupabasePublishableKey: () => publicKey,
-    getReactionMarker: (id) => available && validTitle(id) ? marker("reaction:" + id) : "",
+    getReactionMarker: (id) => canDiscuss(id) ? marker("reaction:" + id) : "",
     async recordView(id) {
-      if (!available || !validTitle(id)) return;
+      if (!canDiscuss(id)) return;
       const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota",
         year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       await rpc("rtvc_record_view", { p_title: id, p_day: day, p_viewer: await marker("view:" + day + ":" + id) });

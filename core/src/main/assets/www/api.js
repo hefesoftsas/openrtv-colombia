@@ -88,7 +88,7 @@
     }
   ];
 
-  function readProviderState() {
+  function readStoredProviderState() {
     try {
       const nativeRaw =
         window.AndroidMobile?.getProviderStateJson?.() ||
@@ -120,13 +120,27 @@
     return { termsAccepted: false, activeProviderId: "", providers: [] };
   }
 
+  function readProviderState() {
+    const state = readStoredProviderState();
+    if (web?.provider) {
+      const defaultProvider = web.provider;
+      state.providers = [defaultProvider, ...state.providers.filter((provider) => provider?.id !== defaultProvider.id)];
+      if (!state.providers.some((provider) => provider?.id === state.activeProviderId)) {
+        state.activeProviderId = defaultProvider.id;
+      }
+    }
+    return state;
+  }
+
   function saveProviderState(nextState) {
     const clean = {
       termsAccepted: Boolean(nextState && nextState.termsAccepted),
       activeProviderId: String((nextState && nextState.activeProviderId) || ""),
       providers: Array.isArray(nextState && nextState.providers) ? nextState.providers : []
     };
-    const serialized = JSON.stringify(clean);
+    const serialized = JSON.stringify(web?.provider ? {
+      ...clean, providers: clean.providers.filter((provider) => provider?.id !== web.provider.id)
+    } : clean);
     try {
       localStorage.setItem(PROVIDERS_KEY, serialized);
     } catch (_) {}
@@ -136,7 +150,8 @@
     try {
       window.AndroidTV?.saveProviderStateJson?.(serialized);
     } catch (_) {}
-    const active = clean.providers.find((p) => p && p.id === clean.activeProviderId) || null;
+    const active = clean.providers.find((provider) => provider?.id === clean.activeProviderId) ||
+      (web?.provider?.id === clean.activeProviderId ? web?.provider : null);
     cachedBaseHls = (active && active.baseUrlHls && active.baseUrlHls.includes("[node:field_asset_id]"))
       ? safeMediaUrl(active.baseUrlHls)
       : "";
@@ -144,9 +159,6 @@
   }
 
   function getActiveProvider() {
-    if (window.RTVC_WEB_CONFIG && window.RTVC_WEB_CONFIG.provider) {
-      return window.RTVC_WEB_CONFIG.provider;
-    }
     const st = readProviderState();
     if (!st.providers.length) return null;
     return st.providers.find((p) => p && p.id === st.activeProviderId) || st.providers[0] || null;
@@ -194,6 +206,7 @@
 
   function removeProvider(providerId) {
     const st = readProviderState();
+    if (providerId === web?.provider?.id) return st;
     st.providers = st.providers.filter((p) => p && p.id !== providerId);
     if (st.activeProviderId === providerId) {
       st.activeProviderId = st.providers[0] ? st.providers[0].id : "";
@@ -920,7 +933,7 @@
     return out;
   }
 
-  let cachedBaseHls = window.RTVC_WEB_CONFIG?.provider?.baseUrlHls || "";
+  let cachedBaseHls = "";
 
   function resolveBaseUrlHls() {
     if (cachedBaseHls && cachedBaseHls.includes("[node:field_asset_id]")) return cachedBaseHls;
@@ -1169,7 +1182,7 @@
       cachedBaseHls = safeMediaUrl(provider.baseUrlHls);
     }
     const officialHome = `${cmsBase}/api/v1/taxonomy_term/secciones/74`;
-    const webHome = web?.home && (web.backendOrigin || "") + web.home;
+    const webHome = provider.id === web?.provider?.id && web.home && (web.backendOrigin || "") + web.home;
     const data = webHome
       ? await fetchJson(webHome, null, true).catch(() => fetchJson(officialHome, null, true))
       : await fetchJson(officialHome, null, true);

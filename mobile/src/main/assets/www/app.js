@@ -3362,7 +3362,7 @@
               <div class="prov-name">${esc(p.name)} ${isActive ? '<span class="prov-badge">Activo</span>' : ""}</div>
               <div class="prov-sub">${esc(sub)}</div>
             </button>
-            <button type="button" class="dl-icon-btn danger" data-action="prov-delete" data-prov-id="${esc(p.id)}" aria-label="Eliminar">${ICONS.trash}</button>
+            ${p.id !== web?.provider?.id ? `<button type="button" class="dl-icon-btn danger" data-action="prov-delete" data-prov-id="${esc(p.id)}" aria-label="Eliminar">${ICONS.trash}</button>` : ""}
           </div>`;
         }).join("") || `<p class="dl-privacy-sub">Aún no hay proveedores configurados.</p>`}
       </div>

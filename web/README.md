@@ -62,13 +62,15 @@ Lighthouse en la red interna registró 91–93 en rendimiento móvil y 99 en esc
 
 ## Instalar como PWA
 
-### GitHub Pages y backend HTTPS
+### VPS y portal de descargas
 
-En el repositorio oficial, Pages publica el portal en `/openrtv-colombia/` y la PWA en `/openrtv-colombia/app/` cuando la variable de repositorio `OPENRTV_WEB_BACKEND_ORIGIN` contiene el origen HTTPS de la API, sin ruta. El mismo flujo de Pages genera los dos sitios en un solo artefacto.
+El servicio Open RTV de Coolify contiene la PWA y la API en el mismo contenedor. Publica el puerto interno `4173` detrás del proxy HTTPS y fija `OPENRTV_WEB_PUBLIC_ORIGIN` al subdominio principal. El Compose compila `web/` con Bun desde un commit de `main` y arranca `server.mjs` con Node.js 22. Para actualizarlo, cambia el SHA del archivo fuente en el Compose y vuelve a desplegar el servicio desde Coolify.
 
-En la VPS, compila `web/` con Bun y sirve `build/`, `server.mjs` y `catalog-server.mjs` juntos con Node.js 22 o posterior. Configura `OPENRTV_WEB_PAGES_ORIGIN=https://hefesoftsas.github.io` en el servidor, junto con las variables del catálogo y de Supabase. Ejecuta Node con un archivo de entorno privado y detrás del proxy HTTPS de la VPS. El navegador carga los instaladores y la interfaz desde Pages, mientras que la configuración, los metadatos y ALTCHA se consultan en la VPS.
+Configura en Coolify las variables del catálogo y de Supabase. La PWA utiliza el catálogo configurado en el servidor al abrirse por primera vez. Desde **Fuentes** se puede cambiar a complementos propios y volver al catálogo predeterminado. Las consultas de catálogo inicial, IMDb, Rotten Tomatoes y ALTCHA tienen endpoints en la VPS. Supabase presta el servicio de comunidad y cada proveedor entrega sus propios medios.
 
-Para comprobar el despliegue, abre primero el portal y luego `/app/` en un perfil limpio. Verifica la instalación, abre un título del catálogo, reproduce el video y completa el reto ALTCHA en comentarios. Las fuentes de video deben autorizar la reproducción desde el navegador.
+GitHub Pages publica el portal de descargas. Puede servir la copia de la PWA en `/openrtv-colombia/app/` para instalaciones anteriores mediante la variable de repositorio `OPENRTV_WEB_BACKEND_ORIGIN` y `OPENRTV_WEB_PAGES_ORIGIN=https://hefesoftsas.github.io` en la VPS. Los complementos, Mi Lista y el progreso guardados en el navegador pertenecen al dominio donde se crearon.
+
+Para comprobar el despliegue, sigue **Abrir app web** desde el portal. Verifica la instalación, abre una ficha, prueba el reproductor, cambia de fuente y completa el reto ALTCHA en comentarios. Las fuentes que el usuario añada necesitan HTTPS y permitir acceso desde el navegador.
 
 Abre la web por HTTPS con el certificado de la red local ya confiable. Usa **Instalar Open RTV Colombia** cuando el navegador lo ofrezca. En iPhone o iPad, abre la página en Safari y usa **Compartir → Añadir a pantalla de inicio**.
 
