@@ -2,6 +2,10 @@
 
 El endpoint es [https://openrtv.cloud.hefesoft.com/mcp](https://openrtv.cloud.hefesoft.com/mcp). Usa Streamable HTTP y acceso anónimo. `search` localiza títulos del catálogo público y `fetch` devuelve la sinopsis y el enlace canónico. Ambas herramientas son de solo lectura.
 
+## Registro público de MCP
+
+La ficha [server.json](server.json) describe el servidor remoto en el registro público de MCP. El workflow **Publicar en el registro MCP** se ejecuta manualmente desde `main` y autentica el repositorio de Hefesoft mediante OIDC. Su publicación es independiente de las fichas de instalación en Claude, ChatGPT y Gemini.
+
 ## Datos de la ficha
 
 - Nombre comercial: Open RTV Colombia.
