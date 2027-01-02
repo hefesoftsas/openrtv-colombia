@@ -24,7 +24,10 @@
     mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>',
     micOff: '<path d="m2 2 20 20M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6M17 16.95A7 7 0 0 1 5 12m14 0a7 7 0 0 1-.11 1.23M12 19v3M8 22h8"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
+    leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    send: '<path fill="currentColor" stroke="none" d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 16 12 3.4 13.9z"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]}</svg>`;
   const control = (button, name, label) => {
@@ -87,6 +90,7 @@
             <span role="status"></span><button type="button" class="web-primary" data-retry hidden>Reintentar</button>
           </div>
           <div class="web-party-toast" role="status" aria-live="polite" hidden></div>
+          <div class="web-party-float-layer" aria-hidden="true"></div>
         </div>
         <section class="web-up-next" aria-labelledby="web-next-heading" hidden>
           <div class="web-next-artwork" hidden></div>
@@ -113,7 +117,6 @@
             </div>
           </details>
         </div>
-        <section id="web-party-panel" class="web-party-panel" aria-label="Ver con amigos" hidden></section>
         <p class="web-device-status" role="status"></p>
         <section id="web-episodes" class="web-episodes" aria-labelledby="web-episodes-title" hidden>
           <div class="web-panel-header">
@@ -136,6 +139,7 @@
       </main>
       <div class="web-discussion-shade" aria-hidden="true" hidden></div>
       <aside id="web-discussion" class="web-discussion" aria-label="Comentarios" hidden></aside>
+      <aside id="web-party-panel" class="web-party-drawer" aria-label="Sala en vivo" hidden></aside>
     </div>`;
   document.body.append(dialog);
   const find = (selector) => dialog.querySelector(selector);
@@ -149,6 +153,7 @@
   const partyBtn = find("[data-party]");
   const partyPanel = find("#web-party-panel");
   const partyToast = find(".web-party-toast");
+  const partyFloatLayer = find(".web-party-float-layer");
   const comments = find("[data-comments]");
   const episodes = find("#web-episodes");
   const episodeMenu = find("[data-episode-menu]");
@@ -320,6 +325,18 @@
     onRemoteSync: applyRemotePartySync,
     onNotice: (text) => showPartyToast(text),
     onError: (msg) => showPartyToast(msg),
+    onChat: (msg) => {
+      if (msg && !msg.system && partyPanel.hidden) {
+        partyUnread++;
+        updatePartyActionButton(partySession.getSnapshot());
+      }
+      if (!partyPanel.hidden && partyMountedMode.startsWith("room:")) {
+        appendPartyMessages([msg], partySession.getSnapshot());
+      }
+    },
+    onReaction: (reaction) => {
+      if (reaction?.emoji) launchFloatingReaction(reaction.emoji);
+    },
     getPlaybackState: () => {
       if (!content || !media) return null;
       return {
@@ -331,183 +348,432 @@
     }
   }) : null;
 
+  const PARTY_REACTIONS = ["❤️", "😂", "🔥", "👏", "😮", "😢"];
+  const PARTY_GRADIENTS = [
+    "linear-gradient(135deg,#0ea5e9,#2563eb)",
+    "linear-gradient(135deg,#10b981,#0d9488)",
+    "linear-gradient(135deg,#f59e0b,#ea580c)",
+    "linear-gradient(135deg,#ec4899,#a855f7)",
+    "linear-gradient(135deg,#06b6d4,#0891b2)",
+    "linear-gradient(135deg,#8b5cf6,#6366f1)"
+  ];
+  const PARTY_NAME_COLORS = ["#7dd3fc", "#6ee7b7", "#fcd34d", "#f9a8d4", "#67e8f9", "#c4b5fd"];
+
+  let partyMountedMode = "";
+  let partyLobbyTab = "create";
+  let partyUnread = 0;
+  let partyRenderedMsgIds = new Set();
+  let partyLastSenderId = "";
+  let partyLastSentTime = 0;
+
+  const hashPartyName = (name) => {
+    const s = String(name || "I");
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  };
+  const partyAvatarGradient = (name) => PARTY_GRADIENTS[hashPartyName(name) % PARTY_GRADIENTS.length];
+  const partyAuthorColor = (name) => PARTY_NAME_COLORS[hashPartyName(name) % PARTY_NAME_COLORS.length];
+  const partyInitial = (name) => (String(name || "?").trim().charAt(0) || "?").toUpperCase();
+  const formatChatClock = (ts) => {
+    try {
+      return new Date(ts || Date.now()).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false });
+    } catch {
+      return "";
+    }
+  };
   const clientIconLabel = (client) => client === "tv" ? "TV" : client === "mobile" ? "Móvil" : client === "desktop" ? "PC" : "Web";
 
-  function renderPartyPanel(snap = partySession?.getSnapshot()) {
-    if (!partyPanel || !partyBtn) return;
+  function launchFloatingReaction(emoji) {
+    if (!partyFloatLayer || !emoji) return;
+    const node = document.createElement("span");
+    node.className = "web-party-float-emoji";
+    node.textContent = emoji;
+    node.style.left = `${14 + Math.random() * 72}%`;
+    partyFloatLayer.append(node);
+    setTimeout(() => node.remove(), 2100);
+  }
+
+  async function sharePartyRoom(snap) {
+    if (!snap?.code) return;
+    const url = snap.roomUrl || (location.origin + "/sala/" + snap.code);
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Sala ${snap.code} · Open RTV`,
+          text: `Únete a ver ${content?.title || "Open RTV"} conmigo (código ${snap.code})`,
+          url
+        });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showPartyToast(`Enlace copiado · ${snap.code}`);
+    } catch {
+      showPartyToast(`Código de sala: ${snap.code}`);
+    }
+  }
+
+  function updatePartyActionButton(snap = partySession?.getSnapshot()) {
+    if (!partyBtn) return;
     const isActive = Boolean(snap?.active);
     partyBtn.classList.toggle("is-party-active", isActive);
-    partyBtn.innerHTML = isActive
-      ? `${icon("friends")} <span>Sala ${snap.code} · ${snap.peers.length}</span>`
-      : `${icon("friends")} Ver con amigos`;
-
-    if (partyPanel.hidden) return;
-    if (!partySession) {
-      partyPanel.innerHTML = `<p class="web-party-empty">Watch Party no disponible en este navegador.</p>`;
-      return;
-    }
-
     if (!isActive) {
-      const savedName = partyApi.getSavedName();
-      partyPanel.innerHTML = "";
-      const wrap = document.createElement("div");
-      wrap.className = "web-party-setup";
-      wrap.innerHTML = `
-        <div class="web-party-head">
-          <div>
-            <strong>Ver con amigos</strong>
-            <small>Sincroniza la reproducción y habla por voz (WebRTC).</small>
-          </div>
-          <button type="button" class="web-quiet" data-party-close>Cerrar</button>
-        </div>
-        <div class="web-party-form">
-          <label class="web-party-field">
-            <span>Tu nombre</span>
-            <input type="text" data-party-name maxlength="28" placeholder="Invitado" autocomplete="off">
-          </label>
-          <button type="button" class="web-primary" data-party-create>Crear sala</button>
-        </div>
-        <div class="web-party-divider">o únete con un código</div>
-        <div class="web-party-form">
-          <label class="web-party-field">
-            <span>Código de sala</span>
-            <input type="text" data-party-code maxlength="10" placeholder="K7M9P2" autocomplete="off" spellcheck="false">
-          </label>
-          <button type="button" class="web-quiet" data-party-join>Unirse</button>
-        </div>
-        <p class="web-party-error" data-party-error hidden></p>
-      `;
-      const nameInput = wrap.querySelector("[data-party-name]");
-      const codeInput = wrap.querySelector("[data-party-code]");
-      const errBox = wrap.querySelector("[data-party-error]");
-      nameInput.value = savedName;
-      const showErr = (msg) => {
-        errBox.textContent = msg;
-        errBox.hidden = !msg;
-      };
-      wrap.querySelector("[data-party-close]").onclick = () => togglePartyPanel(false);
-      wrap.querySelector("[data-party-create]").onclick = async () => {
-        showErr("");
-        try {
-          await partySession.createRoom({
-            name: nameInput.value,
-            media: buildPartyMedia(),
-            playing: Boolean(media && !media.paused && !media.ended),
-            positionMs: clock(media?.currentTime)
-          });
-        } catch (err) {
-          showErr(err?.message || "No se pudo crear la sala.");
-        }
-      };
-      wrap.querySelector("[data-party-join]").onclick = async () => {
-        showErr("");
-        try {
-          await partySession.joinRoom({
-            code: codeInput.value,
-            name: nameInput.value
-          });
-        } catch (err) {
-          showErr(err?.message || "No se pudo unir a la sala.");
-        }
-      };
-      codeInput.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") {
-          ev.preventDefault();
-          wrap.querySelector("[data-party-join]").click();
-        }
-      });
-      partyPanel.replaceChildren(wrap);
+      partyBtn.innerHTML = `${icon("friends")} Ver con amigos`;
       return;
     }
+    const badge = partyUnread > 0 && partyPanel.hidden
+      ? `<span class="web-party-unread">${partyUnread > 9 ? "9+" : partyUnread}</span>`
+      : "";
+    partyBtn.innerHTML = `${icon("friends")} <span>Sala ${snap.code} · ${snap.peers.length}</span>${badge}`;
+  }
 
-    const wrap = document.createElement("div");
-    wrap.className = "web-party-active";
-    const head = document.createElement("div");
-    head.className = "web-party-head";
-    const titleBox = document.createElement("div");
-    const codeStrong = document.createElement("strong");
-    codeStrong.className = "web-party-code";
-    codeStrong.textContent = `SALA · ${snap.code}`;
-    const sub = document.createElement("small");
-    sub.textContent = `${snap.peers.length} ${snap.peers.length === 1 ? "persona" : "personas"} · Voz WebRTC`;
-    titleBox.append(codeStrong, sub);
+  function mountPartyLobby() {
+    partyMountedMode = "lobby";
+    const savedName = partyApi.getSavedName();
+    partyPanel.innerHTML = `
+      <div class="web-party-shell web-party-lobby">
+        <header class="web-party-topbar">
+          <div class="web-party-topbar-copy">
+            <strong>Ver con amigos</strong>
+            <small>Video sincronizado, chat y voz</small>
+          </div>
+          <button type="button" class="web-party-icon-btn" data-party-close aria-label="Cerrar">${icon("close")}</button>
+        </header>
+        <div class="web-party-lobby-body">
+          <div class="web-party-segmented" role="tablist">
+            <button type="button" role="tab" data-party-tab="create" aria-selected="${partyLobbyTab === "create"}">Crear sala</button>
+            <button type="button" role="tab" data-party-tab="join" aria-selected="${partyLobbyTab === "join"}">Unirse con código</button>
+          </div>
+          <div class="web-party-identity">
+            <span class="web-party-avatar lg" data-party-preview-avatar>${escHtml(partyInitial(savedName))}</span>
+            <label class="web-party-input-wrap">
+              <span>Tu nombre en el chat</span>
+              <input type="text" data-party-name maxlength="28" placeholder="Tu apodo" autocomplete="off">
+            </label>
+          </div>
+          <div class="web-party-tab-pane" data-party-pane="create"${partyLobbyTab === "create" ? "" : " hidden"}>
+            <p class="web-party-lobby-hint">Crea una sala privada para <strong>${escHtml(content?.title || "este título")}</strong> y comparte el código o enlace.</p>
+            <button type="button" class="web-party-cta" data-party-create>${icon("friends")} Crear sala ahora</button>
+          </div>
+          <div class="web-party-tab-pane" data-party-pane="join"${partyLobbyTab === "join" ? "" : " hidden"}>
+            <label class="web-party-code-box">
+              <span>Código de 6 caracteres</span>
+              <input type="text" data-party-code maxlength="10" placeholder="K7M9P2" autocomplete="off" spellcheck="false" autocapitalize="characters">
+            </label>
+            <button type="button" class="web-party-cta" data-party-join>Entrar a la sala</button>
+          </div>
+          <p class="web-party-error" data-party-error hidden></p>
+        </div>
+      </div>`;
+    const nameInput = partyPanel.querySelector("[data-party-name]");
+    const avatarPreview = partyPanel.querySelector("[data-party-preview-avatar]");
+    const codeInput = partyPanel.querySelector("[data-party-code]");
+    const errBox = partyPanel.querySelector("[data-party-error]");
+    const paintAvatar = () => {
+      const val = nameInput.value.trim() || "Invitado";
+      avatarPreview.textContent = partyInitial(val);
+      avatarPreview.style.background = partyAvatarGradient(val);
+    };
+    nameInput.value = savedName;
+    paintAvatar();
+    nameInput.addEventListener("input", paintAvatar);
 
-    const headBtns = document.createElement("div");
-    headBtns.className = "web-party-head-btns";
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "web-quiet";
-    copyBtn.innerHTML = `${icon("copy")} Copiar enlace`;
-    copyBtn.onclick = async () => {
+    const setTab = (tab) => {
+      partyLobbyTab = tab;
+      partyPanel.querySelectorAll("[data-party-tab]").forEach((btn) => {
+        btn.setAttribute("aria-selected", String(btn.dataset.partyTab === tab));
+      });
+      partyPanel.querySelectorAll("[data-party-pane]").forEach((pane) => {
+        pane.hidden = pane.dataset.partyPane !== tab;
+      });
+      errBox.hidden = true;
+      if (tab === "join") setTimeout(() => codeInput?.focus(), 30);
+    };
+    partyPanel.querySelectorAll("[data-party-tab]").forEach((btn) => {
+      btn.onclick = () => setTab(btn.dataset.partyTab);
+    });
+    const showErr = (msg) => {
+      errBox.textContent = msg;
+      errBox.hidden = !msg;
+    };
+    partyPanel.querySelector("[data-party-close]").onclick = () => togglePartyPanel(false);
+    partyPanel.querySelector("[data-party-create]").onclick = async (ev) => {
+      showErr("");
+      const btn = ev.currentTarget;
+      btn.disabled = true;
       try {
-        await navigator.clipboard.writeText(snap.roomUrl);
-        showPartyToast("Enlace de sala copiado");
-      } catch {
-        showPartyToast("Código: " + snap.code);
+        await partySession.createRoom({
+          name: nameInput.value,
+          media: buildPartyMedia(),
+          playing: Boolean(media && !media.paused && !media.ended),
+          positionMs: clock(media?.currentTime)
+        });
+      } catch (err) {
+        showErr(err?.message || "No se pudo crear la sala.");
+        btn.disabled = false;
       }
     };
-    const hideBtn = document.createElement("button");
-    hideBtn.type = "button";
-    hideBtn.className = "web-quiet";
-    hideBtn.textContent = "Ocultar";
-    hideBtn.onclick = () => togglePartyPanel(false);
-    headBtns.append(copyBtn, hideBtn);
-    head.append(titleBox, headBtns);
-
-    const peersList = document.createElement("ul");
-    peersList.className = "web-party-peers";
-    snap.peers.forEach((peer) => {
-      const li = document.createElement("li");
-      li.className = "web-party-peer" + (peer.speaking ? " is-speaking" : "");
-      const avatar = document.createElement("span");
-      avatar.className = "web-party-avatar";
-      avatar.textContent = (peer.name || "?").charAt(0).toUpperCase();
-      const info = document.createElement("span");
-      info.className = "web-party-peer-info";
-      const nm = document.createElement("strong");
-      nm.textContent = peer.name + (peer.peerId === snap.peerId ? " (Tú)" : "");
-      const meta = document.createElement("small");
-      meta.textContent = [clientIconLabel(peer.client), peer.isHost ? "Anfitrión" : "", peer.speaking ? "Hablando…" : (peer.muted ? "Silenciado" : "Mic activo")]
-        .filter(Boolean).join(" · ");
-      info.append(nm, meta);
-      li.append(avatar, info);
-      peersList.append(li);
+    partyPanel.querySelector("[data-party-join]").onclick = async (ev) => {
+      showErr("");
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        await partySession.joinRoom({
+          code: codeInput.value,
+          name: nameInput.value
+        });
+      } catch (err) {
+        showErr(err?.message || "No se pudo unir a la sala.");
+        btn.disabled = false;
+      }
+    };
+    codeInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        partyPanel.querySelector("[data-party-join]").click();
+      }
     });
+  }
 
-    const controlsBar = document.createElement("div");
-    controlsBar.className = "web-party-controls";
-    const micBtn = document.createElement("button");
-    micBtn.type = "button";
-    micBtn.className = snap.micEnabled ? "web-primary" : "web-quiet";
-    micBtn.innerHTML = `${icon(snap.micEnabled ? "mic" : "micOff")} ${snap.micEnabled ? "Silenciar mic" : "Activar mic"}`;
-    micBtn.onclick = () => { partySession.toggleMic(); };
+  function escHtml(value) {
+    return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
 
-    const deafBtn = document.createElement("button");
-    deafBtn.type = "button";
-    deafBtn.className = "web-quiet";
-    deafBtn.setAttribute("aria-pressed", String(Boolean(snap.deafened)));
-    deafBtn.innerHTML = `${icon(snap.deafened ? "mute" : "sound")} ${snap.deafened ? "Escuchar voces" : "Silenciar voces"}`;
-    deafBtn.onclick = () => { partySession.setDeafened(!snap.deafened); };
+  function mountPartyRoom(snap) {
+    partyMountedMode = "room:" + snap.code;
+    partyRenderedMsgIds = new Set();
+    partyLastSenderId = "";
+    partyLastSentTime = 0;
+    partyPanel.innerHTML = `
+      <div class="web-party-shell web-party-room">
+        <header class="web-party-topbar">
+          <div class="web-party-topbar-left">
+            <button type="button" class="web-party-code-chip" data-party-copy title="Copiar enlace de sala">
+              <span class="web-party-live-dot" aria-hidden="true"></span>
+              <span data-party-code-label>${escHtml(snap.code)}</span>
+            </button>
+            <span class="web-party-count" data-party-count></span>
+          </div>
+          <div class="web-party-topbar-actions">
+            <button type="button" class="web-party-share-pill" data-party-share>${icon("share")}<span>Invitar</span></button>
+            <button type="button" class="web-party-icon-btn" data-party-close aria-label="Minimizar">${icon("close")}</button>
+          </div>
+        </header>
+        <div class="web-party-voice-bar">
+          <div class="web-party-avatars" data-party-avatars></div>
+          <div class="web-party-voice-btns">
+            <button type="button" class="web-party-mic-pill" data-party-mic></button>
+            <button type="button" class="web-party-circle-btn" data-party-deaf aria-label="Silenciar voces"></button>
+            <button type="button" class="web-party-circle-btn danger" data-party-leave aria-label="Salir de la sala" title="Salir de la sala">${icon("leave")}</button>
+          </div>
+        </div>
+        <div class="web-party-messages" data-party-messages role="log" aria-live="polite">
+          <div class="web-party-chat-empty" data-party-empty>
+            <span class="web-party-empty-icon">${icon("friends")}</span>
+            <strong>Tu sala está lista</strong>
+            <p>Comparte el código <b>${escHtml(snap.code)}</b> para chatear, reaccionar y hablar mientras ven juntos.</p>
+            <button type="button" class="web-party-share-pill large" data-party-empty-share>${icon("share")}<span>Invitar amigos</span></button>
+          </div>
+        </div>
+        <div class="web-party-reactions" role="group" aria-label="Reacciones rápidas">
+          ${PARTY_REACTIONS.map((e) => `<button type="button" class="web-party-react-btn" data-party-react="${e}" aria-label="Reaccionar ${e}">${e}</button>`).join("")}
+        </div>
+        <form class="web-party-composer" data-party-form>
+          <input type="text" data-party-chat-input maxlength="400" placeholder="Escribe un mensaje…" autocomplete="off" enterkeyhint="send" aria-label="Mensaje para la sala">
+          <button type="submit" class="web-party-send-btn" aria-label="Enviar mensaje">${icon("send")}</button>
+        </form>
+      </div>`;
 
-    const leaveBtn = document.createElement("button");
-    leaveBtn.type = "button";
-    leaveBtn.className = "web-quiet web-party-leave";
-    leaveBtn.innerHTML = `${icon("leave")} Salir de sala`;
-    leaveBtn.onclick = () => {
+    const latestSnap = () => partySession?.getSnapshot() || snap;
+    partyPanel.querySelector("[data-party-close]").onclick = () => togglePartyPanel(false);
+    partyPanel.querySelector("[data-party-copy]").onclick = async () => {
+      const s = latestSnap();
+      try {
+        await navigator.clipboard.writeText(s.roomUrl || (location.origin + "/sala/" + s.code));
+        showPartyToast(`Enlace copiado · ${s.code}`);
+      } catch {
+        showPartyToast(`Código: ${s.code}`);
+      }
+    };
+    partyPanel.querySelector("[data-party-share]").onclick = () => sharePartyRoom(latestSnap());
+    partyPanel.querySelector("[data-party-empty-share]").onclick = () => sharePartyRoom(latestSnap());
+    partyPanel.querySelector("[data-party-mic]").onclick = () => { partySession.toggleMic(); };
+    partyPanel.querySelector("[data-party-deaf]").onclick = () => { partySession.setDeafened(!latestSnap().deafened); };
+    partyPanel.querySelector("[data-party-leave]").onclick = () => {
       partySession.leave();
       showPartyToast("Saliste de la sala");
     };
-    controlsBar.append(micBtn, deafBtn, leaveBtn);
+    partyPanel.querySelectorAll("[data-party-react]").forEach((btn) => {
+      btn.onclick = () => {
+        const emoji = btn.dataset.partyReact;
+        if (!emoji) return;
+        btn.classList.remove("pop");
+        void btn.offsetWidth;
+        btn.classList.add("pop");
+        partySession.sendReaction(emoji);
+      };
+    });
+    const form = partyPanel.querySelector("[data-party-form]");
+    const chatInput = partyPanel.querySelector("[data-party-chat-input]");
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = "";
+      partySession.sendChat(text);
+      chatInput.focus();
+    });
 
-    wrap.append(head, peersList, controlsBar);
-    partyPanel.replaceChildren(wrap);
+    patchPartyRoomChrome(snap);
+    appendPartyMessages(snap.messages || [], snap, true);
+  }
+
+  function patchPartyRoomChrome(snap) {
+    const countEl = partyPanel.querySelector("[data-party-count]");
+    if (countEl) countEl.textContent = `${snap.peers.length} en sala`;
+
+    const avatarsBox = partyPanel.querySelector("[data-party-avatars]");
+    if (avatarsBox) {
+      const sig = snap.peers.map((p) => `${p.peerId}:${p.name}:${Number(p.speaking)}:${Number(p.muted)}:${Number(p.isHost)}`).join("|");
+      if (avatarsBox.dataset.sig !== sig) {
+        avatarsBox.dataset.sig = sig;
+        avatarsBox.replaceChildren(...snap.peers.map((peer) => {
+          const item = document.createElement("div");
+          item.className = "web-party-peer-chip" + (peer.speaking ? " is-speaking" : "");
+          item.title = `${peer.name}${peer.peerId === snap.peerId ? " (Tú)" : ""} · ${clientIconLabel(peer.client)}${peer.isHost ? " · Anfitrión" : ""}`;
+          const circle = document.createElement("span");
+          circle.className = "web-party-avatar sm";
+          circle.style.background = partyAvatarGradient(peer.name);
+          circle.textContent = partyInitial(peer.name);
+          const dot = document.createElement("span");
+          dot.className = "web-party-mic-dot" + (peer.muted ? " muted" : " live");
+          circle.append(dot);
+          const label = document.createElement("span");
+          label.className = "web-party-peer-name";
+          label.textContent = peer.peerId === snap.peerId ? "Tú" : (peer.name || "").split(" ")[0];
+          item.append(circle, label);
+          return item;
+        }));
+      }
+    }
+
+    const micBtn = partyPanel.querySelector("[data-party-mic]");
+    if (micBtn) {
+      micBtn.classList.toggle("is-live", Boolean(snap.micEnabled));
+      micBtn.setAttribute("aria-pressed", String(Boolean(snap.micEnabled)));
+      const label = snap.micEnabled ? "En vivo" : "Hablar";
+      micBtn.innerHTML = `${icon(snap.micEnabled ? "mic" : "micOff")}<span>${label}</span>`;
+    }
+
+    const deafBtn = partyPanel.querySelector("[data-party-deaf]");
+    if (deafBtn) {
+      deafBtn.classList.toggle("is-muted", Boolean(snap.deafened));
+      deafBtn.setAttribute("aria-pressed", String(Boolean(snap.deafened)));
+      deafBtn.title = snap.deafened ? "Escuchar voces" : "Silenciar voces";
+      deafBtn.innerHTML = icon(snap.deafened ? "mute" : "sound");
+    }
+  }
+
+  function appendPartyMessages(list, snap, forceScroll = false) {
+    const feed = partyPanel.querySelector("[data-party-messages]");
+    if (!feed || !Array.isArray(list) || !list.length) return;
+    const emptyEl = partyPanel.querySelector("[data-party-empty]");
+    const wasNearBottom = forceScroll || (feed.scrollHeight - feed.scrollTop - feed.clientHeight < 96);
+    let added = false;
+
+    for (const msg of list) {
+      if (!msg || !msg.id || partyRenderedMsgIds.has(msg.id)) continue;
+      partyRenderedMsgIds.add(msg.id);
+      added = true;
+
+      if (msg.system) {
+        const pill = document.createElement("div");
+        pill.className = "web-party-sys-pill";
+        pill.textContent = msg.text;
+        feed.append(pill);
+        partyLastSenderId = "system";
+        continue;
+      }
+
+      if (emptyEl) emptyEl.hidden = true;
+      const isSelf = msg.peerId === snap?.peerId;
+      const grouped = msg.peerId === partyLastSenderId && (msg.timestampMs - partyLastSentTime < 120000);
+      partyLastSenderId = msg.peerId;
+      partyLastSentTime = msg.timestampMs || Date.now();
+
+      const row = document.createElement("div");
+      row.className = "web-party-msg" + (isSelf ? " self" : " other") + (grouped ? " grouped" : "");
+      if (!isSelf && !grouped) {
+        const author = document.createElement("div");
+        author.className = "web-party-msg-author";
+        author.style.color = partyAuthorColor(msg.name);
+        author.textContent = msg.name || "Invitado";
+        row.append(author);
+      }
+      const bubble = document.createElement("div");
+      bubble.className = "web-party-bubble";
+      const body = document.createElement("span");
+      body.textContent = msg.text || "";
+      const time = document.createElement("time");
+      time.textContent = formatChatClock(msg.timestampMs);
+      bubble.append(body, time);
+      row.append(bubble);
+      feed.append(row);
+    }
+
+    if (added && wasNearBottom) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+  }
+
+  function renderPartyPanel(snap = partySession?.getSnapshot()) {
+    if (!partyPanel || !partyBtn) return;
+    updatePartyActionButton(snap);
+    if (partyPanel.hidden) return;
+    if (!partySession) {
+      partyPanel.innerHTML = `<div class="web-party-shell"><p class="web-party-empty">Watch Party no disponible en este navegador.</p></div>`;
+      return;
+    }
+    if (!snap?.active) {
+      if (partyMountedMode !== "lobby") mountPartyLobby();
+      return;
+    }
+    if (partyMountedMode !== "room:" + snap.code) {
+      mountPartyRoom(snap);
+    } else {
+      patchPartyRoomChrome(snap);
+      appendPartyMessages(snap.messages || [], snap);
+    }
+  }
+
+  function setPartyLayout() {
+    const open = !screen.hidden && !partyPanel.hidden;
+    const sheet = open && compactDiscussion.matches;
+    dialog.classList.toggle("with-party", open);
+    dialog.classList.toggle("party-sheet", sheet);
+    updateSheetPosition();
   }
 
   function togglePartyPanel(forceState) {
     const open = typeof forceState === "boolean" ? forceState : partyPanel.hidden;
+    if (open && !panel.hidden && !screen.hidden) closeComments();
     partyPanel.hidden = !open;
     partyBtn.setAttribute("aria-expanded", String(open));
-    if (open) renderPartyPanel();
+    if (open) {
+      partyUnread = 0;
+      renderPartyPanel();
+      if (partyMountedMode.startsWith("room:")) {
+        const feed = partyPanel.querySelector("[data-party-messages]");
+        if (feed) feed.scrollTop = feed.scrollHeight;
+      }
+    } else {
+      updatePartyActionButton();
+    }
+    setPartyLayout();
   }
 
   const sendPartySync = (action, extra = {}) => {
@@ -649,17 +915,23 @@
     updateSheetPosition();
   }
   function updateSheetPosition() {
+    const topPx = (stage.getBoundingClientRect().bottom + 4) + "px";
     if (dialog.classList.contains("discussion-sheet")) {
-      panel.style.setProperty("--web-sheet-top", (stage.getBoundingClientRect().bottom + 8) + "px");
+      panel.style.setProperty("--web-sheet-top", topPx);
+    }
+    if (dialog.classList.contains("party-sheet")) {
+      partyPanel.style.setProperty("--web-sheet-top", topPx);
     }
   }
   new ResizeObserver(updateSheetPosition).observe(stage);
   compactDiscussion.addEventListener("change", () => {
     setDiscussionLayout();
+    setPartyLayout();
     if (screen.inert && !panel.contains(document.activeElement)) panel.querySelector("h2")?.focus();
   });
 
   function showComments(title) {
+    if (!partyPanel.hidden) togglePartyPanel(false);
     panel.hidden = false;
     dialog.classList.add("with-discussion");
     comments.setAttribute("aria-expanded", "true");
@@ -1084,9 +1356,15 @@
     if (dialog.open) return;
     report();
     if (partySession?.isActive()) partySession.leave();
+    partyMountedMode = "";
+    partyUnread = 0;
+    partyRenderedMsgIds.clear();
     partyPanel.hidden = true;
+    partyPanel.replaceChildren();
     partyBtn.setAttribute("aria-expanded", "false");
     partyToast.hidden = true;
+    partyFloatLayer.replaceChildren();
+    dialog.classList.remove("with-party", "party-sheet");
     generation++;
     release();
     content = null;

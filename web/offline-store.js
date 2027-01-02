@@ -1,6 +1,7 @@
 export const limitBytes = 12 * 1024 ** 3;
 export const chunkBytes = 2 * 1024 ** 2;
 export const leaseMs = 30_000;
+export const bgLeaseMs = 24 * 60 * 60_000;
 
 let opening;
 function database() {
@@ -58,7 +59,7 @@ const allStores = ["downloads", "resources", "chunks", "settings"];
 const prefixRange = (id) => IDBKeyRange.bound([id], [id, []]);
 const owned = (entry, token) => entry?.state === "downloading" && entry.owner === token;
 const activeOwner = (entry) => entry?.state === "downloading" && entry.lease > Date.now();
-const release = { owner: "", lease: 0 };
+const release = { owner: "", lease: 0, bgFetchId: "", bgMeta: null, displayBytes: 0 };
 
 async function erase(entry, resources, chunks, settings) {
   if (!entry) return;
@@ -109,11 +110,69 @@ export function prepareResources(id, token, plan) {
   });
 }
 
+export function attachBgFetch(id, token, bgFetchId, bgMeta) {
+  return transaction(["downloads"], "readwrite", async downloads => {
+    const entry = await read(downloads.get(id));
+    if (!owned(entry, token)) return false;
+    downloads.put({ ...entry, bgFetchId, bgMeta, lease: Date.now() + bgLeaseMs });
+    return true;
+  });
+}
+
+export function clearBgFetch(id, token) {
+  return transaction(["downloads"], "readwrite", async downloads => {
+    const entry = await read(downloads.get(id));
+    if (!owned(entry, token)) return false;
+    downloads.put({ ...entry, bgFetchId: "", bgMeta: null, displayBytes: 0, lease: Date.now() + leaseMs });
+    return true;
+  });
+}
+
+export function updateBgProgress(id, bgFetchId, { bytes, percent }) {
+  return transaction(["downloads"], "readwrite", async downloads => {
+    const entry = await read(downloads.get(id));
+    if (!entry || entry.state !== "downloading" || entry.bgFetchId !== bgFetchId) return false;
+    const nextPct = Math.max(entry.percent || 0, Math.min(99, Math.floor(Number(percent) || 0)));
+    const nextBytes = Math.max(entry.bytes || 0, entry.displayBytes || 0, Math.floor(Number(bytes) || 0));
+    downloads.put({ ...entry, percent: nextPct, displayBytes: nextBytes, lease: Date.now() + bgLeaseMs });
+    return true;
+  });
+}
+
+export function getByBgFetchId(bgFetchId) {
+  if (!bgFetchId) return Promise.resolve(null);
+  return transaction(["downloads"], "readonly", async downloads => {
+    const all = await read(downloads.getAll());
+    return all.find(entry => entry?.bgFetchId === bgFetchId) || null;
+  });
+}
+
+export function pauseBgFetch(id, bgFetchId) {
+  return transaction(["downloads", "chunks", "settings"], "readwrite", async (downloads, chunks, settings) => {
+    const entry = await read(downloads.get(id));
+    if (!entry || entry.state !== "downloading" || entry.bgFetchId !== bgFetchId) return false;
+    await discardUnfinished(entry, chunks, settings);
+    downloads.put({ ...entry, state: "paused", error: "", ...release, nextAttempt: 0 });
+    return true;
+  });
+}
+
+export function failBgFetch(id, bgFetchId, error) {
+  return transaction(["downloads", "chunks", "settings"], "readwrite", async (downloads, chunks, settings) => {
+    const entry = await read(downloads.get(id));
+    if (!entry || entry.state !== "downloading" || entry.bgFetchId !== bgFetchId) return false;
+    await discardUnfinished(entry, chunks, settings);
+    downloads.put({ ...entry, state: "failed", error, ...release });
+    return true;
+  });
+}
+
 export function heartbeat(id, token) {
   return transaction(["downloads"], "readwrite", async downloads => {
     const entry = await read(downloads.get(id));
     if (!owned(entry, token)) return false;
-    downloads.put({ ...entry, lease: Date.now() + leaseMs });
+    const ttl = entry.bgFetchId ? bgLeaseMs : leaseMs;
+    downloads.put({ ...entry, lease: Date.now() + ttl });
     return true;
   });
 }
@@ -128,7 +187,7 @@ export function writeChunk(id, token, name, index, blob, percent) {
     chunks.add({ id, name, index, blob });
     settings.put(used + blob.size, "used");
     downloads.put({ ...entry, bytes: entry.bytes + blob.size, percent: Math.max(entry.percent, percent),
-      writing: name, writingBytes: (entry.writingBytes || 0) + blob.size, lease: Date.now() + leaseMs });
+      writing: name, writingBytes: (entry.writingBytes || 0) + blob.size, lease: Date.now() + (entry.bgFetchId ? bgLeaseMs : leaseMs) });
   });
 }
 
@@ -165,14 +224,14 @@ export function stopDownload(id, state, token, error = "") {
   });
 }
 
-export function retryDownload(id, token, online, error) {
+export function retryDownload(id, token, countAttempt, error) {
   return transaction(["downloads", "chunks", "settings"], "readwrite", async (downloads, chunks, settings) => {
     const entry = await read(downloads.get(id));
     if (!owned(entry, token)) return;
     await discardUnfinished(entry, chunks, settings);
-    const attempts = (entry.attempts || 0) + Number(online);
+    const attempts = (entry.attempts || 0) + Number(Boolean(countAttempt));
     downloads.put({ ...entry, ...release, attempts, error,
-      state: attempts >= 3 ? "failed" : "queued", nextAttempt: online ? Date.now() + 2500 * attempts : 0 });
+      state: countAttempt && attempts >= 3 ? "failed" : "queued", nextAttempt: countAttempt ? Date.now() + 2500 * attempts : 0 });
   });
 }
 

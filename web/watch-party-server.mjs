@@ -13,6 +13,17 @@ const KEEPALIVE_INTERVAL_MS = 20_000;
 const VALID_CLIENTS = new Set(['web', 'desktop', 'mobile', 'tv']);
 const VALID_SIGNALS = new Set(['offer', 'answer', 'ice']);
 const VALID_ACTIONS = new Set(['play', 'pause', 'seek', 'media', 'heartbeat', 'state']);
+const VALID_REACTIONS = new Set(['❤️', '😂', '🔥', '👏', '😮', '😢']);
+const MAX_MESSAGES = 80;
+
+function formatShortTime(ms) {
+  const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -178,6 +189,32 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
     }
   };
 
+  const appendMessage = (room, msg) => {
+    if (!Array.isArray(room.messages)) room.messages = [];
+    const entry = {
+      id: randomBytes(5).toString('hex'),
+      timestampMs: Date.now(),
+      ...msg
+    };
+    room.messages.push(entry);
+    if (room.messages.length > MAX_MESSAGES) {
+      room.messages.splice(0, room.messages.length - MAX_MESSAGES);
+    }
+    return entry;
+  };
+
+  const emitSystemMessage = (room, text) => {
+    if (!text) return;
+    const entry = appendMessage(room, {
+      peerId: 'system',
+      name: '',
+      client: 'web',
+      text: sanitizeString(text, 200),
+      system: true
+    });
+    broadcast(room, 'chat', entry);
+  };
+
   const removePeer = (room, peerId, reason = 'left') => {
     const peer = room.peers.get(peerId);
     if (!peer) return false;
@@ -209,6 +246,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
         hostPeerId: room.hostPeerId,
         peers: peerList(room)
       });
+      emitSystemMessage(room, `${peer.name} salió de la sala`);
     }
     return true;
   };
@@ -311,6 +349,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           emptySince: 0,
           hostPeerId: '',
           peers: new Map(),
+          messages: [],
           state: {
             playing: Boolean(body.playing),
             positionMs: Number.isFinite(Number(body.positionMs)) ? Math.max(0, Math.floor(Number(body.positionMs))) : 0,
@@ -334,7 +373,8 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           isHost: true,
           ...urls,
           state: room.state,
-          peers: peerList(room)
+          peers: peerList(room),
+          messages: room.messages
         });
         return true;
       }
@@ -385,7 +425,8 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           isHost: room.hostPeerId === peer.peerId,
           ...urls,
           state: room.state,
-          peers: peerList(room)
+          peers: peerList(room),
+          messages: room.messages
         });
         return true;
       }
@@ -425,7 +466,8 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           hostPeerId: room.hostPeerId,
           ...urls,
           state: room.state,
-          peers: peerList(room)
+          peers: peerList(room),
+          messages: room.messages || []
         });
 
         if (!peer.announced) {
@@ -435,6 +477,9 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
             hostPeerId: room.hostPeerId,
             peers: peerList(room)
           }, peer.peerId);
+          if (peer.peerId !== room.hostPeerId) {
+            emitSystemMessage(room, `${peer.name} se unió a la sala`);
+          }
         }
 
         req.on('close', () => {
@@ -490,7 +535,51 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           serverTimeMs: now
         };
         broadcast(room, 'sync', room.state, nextAction === 'heartbeat' ? peer.peerId : null);
+        if (nextAction === 'pause') {
+          emitSystemMessage(room, `${peer.name} pausó · ${formatShortTime(nextPos)}`);
+        } else if (nextAction === 'play') {
+          emitSystemMessage(room, `${peer.name} reanudó · ${formatShortTime(nextPos)}`);
+        } else if (nextAction === 'seek') {
+          emitSystemMessage(room, `${peer.name} saltó a ${formatShortTime(nextPos)}`);
+        } else if (nextAction === 'media' && incomingMedia?.title) {
+          emitSystemMessage(room, `${peer.name} puso ${incomingMedia.title}`);
+        }
         sendJson(res, 200, { ok: true, state: room.state });
+        return true;
+      }
+
+      if (action === 'chat') {
+        if (typeof body.reaction === 'string' && body.reaction.trim()) {
+          const emoji = body.reaction.trim();
+          if (!VALID_REACTIONS.has(emoji)) {
+            sendJson(res, 400, { error: 'Reacción inválida.' });
+            return true;
+          }
+          const reaction = {
+            id: randomBytes(4).toString('hex'),
+            peerId: peer.peerId,
+            name: peer.name,
+            emoji,
+            timestampMs: Date.now()
+          };
+          broadcast(room, 'reaction', reaction);
+          sendJson(res, 200, { ok: true, reaction });
+          return true;
+        }
+        const text = sanitizeString(body.text, 400);
+        if (!text) {
+          sendJson(res, 400, { error: 'Escribe un mensaje.' });
+          return true;
+        }
+        const entry = appendMessage(room, {
+          peerId: peer.peerId,
+          name: peer.name,
+          client: peer.client,
+          text,
+          system: false
+        });
+        broadcast(room, 'chat', entry);
+        sendJson(res, 200, { ok: true, message: entry });
         return true;
       }
 

@@ -5519,6 +5519,18 @@ public class PlayerActivity extends Activity {
             public void onError(String message) {
                 Toast.makeText(PlayerActivity.this, message, Toast.LENGTH_LONG).show();
             }
+
+            @Override
+            public void onChatMessage(String author, String text, boolean isSelf) {
+                if (!isSelf) {
+                    showPartyHudNotice(author + ": " + text);
+                }
+            }
+
+            @Override
+            public void onReaction(String author, String emoji) {
+                showPartyHudNotice(emoji + (TextUtils.isEmpty(author) ? "" : " " + author));
+            }
         });
         return watchPartyController;
     }
@@ -5723,28 +5735,48 @@ public class PlayerActivity extends Activity {
                 + (peersText.isEmpty() ? "" : "\n\nEn la sala:\n" + peersText);
 
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Sala " + code + " · Voz WebRTC")
+                .setTitle("Sala " + code + " · Chat y voz")
                 .setMessage(msg)
                 .setPositiveButton(micEnabled ? "Silenciar mic" : "Activar mic", (d, w) -> {
                     if (watchPartyController != null) watchPartyController.toggleMic();
                 })
-                .setNeutralButton(isTvMode ? (partyDeafened ? "Escuchar voces" : "Silenciar voces") : "Compartir enlace", (d, w) -> {
-                    if (isTvMode) {
-                        partyDeafened = !partyDeafened;
-                        if (watchPartyController != null) watchPartyController.setDeafened(partyDeafened);
-                    } else {
-                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Sala Open RTV", roomUrl));
-                        Intent send = new Intent(Intent.ACTION_SEND);
-                        send.setType("text/plain");
-                        send.putExtra(Intent.EXTRA_TEXT, "Únete a mi sala en Open RTV Colombia (" + code + "): " + roomUrl);
-                        try { startActivity(Intent.createChooser(send, "Compartir sala")); } catch (Exception ignored) {}
-                    }
-                })
+                .setNeutralButton("Enviar mensaje", (d, w) -> openPartyChatInputDialog())
                 .setNegativeButton("Salir de sala", (d, w) -> {
                     if (watchPartyController != null) watchPartyController.leave();
                 })
                 .show();
+    }
+
+    private void openPartyChatInputDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input.setHint("Escribe un mensaje para la sala…");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.parseColor("#A1A1AA"));
+
+        FrameLayout wrap = new FrameLayout(this);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        int pad = dp(20);
+        lp.setMargins(pad, pad / 2, pad, pad / 4);
+        wrap.addView(input, lp);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Enviar mensaje a la sala")
+                .setView(wrap)
+                .setPositiveButton("Enviar", (d, w) -> {
+                    String text = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (!text.isEmpty() && watchPartyController != null) {
+                        watchPartyController.sendChat(text);
+                        showPartyHudNotice("Tú: " + text);
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dialog.show();
+        input.requestFocus();
     }
 
     private void openJoinPartyCodeDialog() {

@@ -35,6 +35,12 @@
         onError(message) {
           host()?.onPartyError?.(String(message || ""));
         },
+        onChat(message) {
+          host()?.onPartyChat?.(JSON.stringify(message || {}));
+        },
+        onReaction(reaction) {
+          host()?.onPartyReaction?.(JSON.stringify(reaction || {}));
+        },
         getPlaybackState() {
           return lastPlayback;
         }
@@ -108,6 +114,12 @@
         },
         setDeafened(flag) {
           session.setDeafened(Boolean(flag));
+        },
+        sendChat(text) {
+          session.sendChat(String(text || "")).catch(() => {});
+        },
+        sendReaction(emoji) {
+          session.sendReaction(String(emoji || "")).catch(() => {});
         },
         leave() {
           session.leave();

@@ -1,7 +1,8 @@
 import {
-  begin, heartbeat, complete, snapshot, sweep, enqueueDownload, stopDownload, retryDownload, requeue, clearDownloads, setLimit
+  begin, heartbeat, complete, snapshot, sweep, enqueueDownload, stopDownload, retryDownload, requeue, clearDownloads, setLimit,
+  prepareResources, writeChunk, saveResource, attachBgFetch, clearBgFetch, updateBgProgress, chunkBytes
 } from "./offline-store.js";
-import { saveMedia } from "./offline-media.js";
+import { saveMedia, planMedia } from "./offline-media.js";
 
 const config = window.RTVC_WEB_CONFIG;
 if (config?.offlineDownloads && isSecureContext && window.indexedDB && navigator.serviceWorker && window.caches) {
@@ -27,6 +28,8 @@ function setupDownloads() {
   let lastNotifPct = -1;
   let lastNotifId = "";
   let hlsReady;
+  const bgWaiters = new Map();
+  const attachedBgIds = new Set();
 
   const basePath = config.basePath || "/";
   const notifIcon = basePath + "icons/openrtv-192.png";
@@ -61,7 +64,8 @@ function setupDownloads() {
     }
 
     const activeItems = (items || []).filter(it => it && (it.state === "downloading" || it.state === "queued"));
-    if (!activeItems.length) {
+    const current = activeItems.find(it => it.state === "downloading") || activeItems[0];
+    if (!activeItems.length || current?.bgFetchId) {
       lastNotifId = "";
       lastNotifPct = -1;
       try {
@@ -70,8 +74,6 @@ function setupDownloads() {
       } catch {}
       return;
     }
-
-    const current = activeItems.find(it => it.state === "downloading") || activeItems[0];
     const pct = Math.max(0, Math.min(100, Number(current.percent) || 0));
     const now = Date.now();
     const changedId = current.downloadId !== lastNotifId;
@@ -106,8 +108,8 @@ function setupDownloads() {
       timer = undefined;
       try {
         const data = await snapshot();
-        data.items = data.items.map(({ payload, owner, lease, plan, writing, ...entry }) =>
-          ({ ...entry, artworkUrl: entry.artworkUrl || payload?.artworkUrl, bytesDownloaded: entry.bytes }));
+        data.items = data.items.map(({ payload, owner, lease, plan, writing, bgMeta, ...entry }) =>
+          ({ ...entry, artworkUrl: entry.artworkUrl || payload?.artworkUrl, bytesDownloaded: Math.max(entry.bytes || 0, entry.displayBytes || 0) }));
         if (Number.isFinite(storageInfo.quota) && Number.isFinite(storageInfo.usage)) {
           data.freeDeviceBytes = Math.max(0, storageInfo.quota - storageInfo.usage);
           data.storageEstimated = true;
@@ -166,10 +168,127 @@ function setupDownloads() {
     return hlsReady;
   }
 
+  function attachBgProgressListener(id, bg) {
+    if (!bg || attachedBgIds.has(bg.id)) return;
+    attachedBgIds.add(bg.id);
+    const onProgress = () => {
+      const downloaded = Number(bg.downloaded) || 0;
+      const total = Number(bg.downloadTotal) || 0;
+      const percent = total > 0 ? Math.min(99, Math.floor((downloaded / total) * 100)) : 0;
+      updateBgProgress(id, bg.id, { bytes: downloaded, percent }).then(() => changed()).catch(() => {});
+    };
+    bg.addEventListener("progress", onProgress);
+  }
+
+  async function abortBgFetchById(bgFetchId) {
+    if (!bgFetchId) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const bg = await reg?.backgroundFetch?.get?.(bgFetchId);
+      if (bg) await bg.abort();
+    } catch {}
+  }
+
+  async function reattachBackgroundFetches() {
+    let reg;
+    try { reg = await navigator.serviceWorker.ready; } catch { return; }
+    if (!reg?.backgroundFetch) return;
+    try {
+      const data = await snapshot();
+      const activeIds = new Set(await reg.backgroundFetch.getIds());
+      for (const entry of data.items || []) {
+        if (entry?.state !== "downloading" || !entry.bgFetchId) continue;
+        if (activeIds.has(entry.bgFetchId)) {
+          const bg = await reg.backgroundFetch.get(entry.bgFetchId);
+          if (bg) attachBgProgressListener(entry.downloadId, bg);
+        } else {
+          // BG fetch disappeared before SW could complete it -> requeue cleanly without burning attempts
+          await retryDownload(entry.downloadId, entry.owner, false, "").catch(() => {});
+          changed();
+        }
+      }
+    } catch {}
+  }
+
+  async function tryBackgroundFetch(id, token, payload, sourceUrl, signal) {
+    if (document.hidden) return false;
+    let reg;
+    try { reg = await navigator.serviceWorker.ready; } catch { return false; }
+    if (!reg?.backgroundFetch) return false;
+
+    const plan = await planMedia({ url: sourceUrl, signal, prepareHls });
+    signal.throwIfAborted();
+    const saved = await prepareResources(id, token, plan.fingerprint);
+
+    const inlineTasks = plan.tasks.filter(t => t.body !== undefined && !saved.has(t.name));
+    const urlTasks = plan.tasks.filter(t => t.url && !saved.has(t.name));
+    let inlineDone = saved.size;
+    for (const task of inlineTasks) {
+      signal.throwIfAborted();
+      const blob = new Blob([task.body]);
+      const pct = Math.min(99, Math.round((++inlineDone / Math.max(1, plan.tasks.length)) * 100));
+      for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+        await writeChunk(id, token, task.name, offset / chunkBytes, blob.slice(offset, offset + chunkBytes), pct);
+      }
+      await saveResource(id, token, task.name, task.type, blob.size);
+    }
+
+    if (!urlTasks.length) {
+      const local = new URL((config.basePath || "/") + "_offline/" + encodeURIComponent(id) + "/" + plan.entryFile, location.origin);
+      await complete(id, token, local.href);
+      publish({ type: "completed", label: payload.episodeTitle || payload.title || "Título" });
+      return true;
+    }
+
+    const bgFetchId = "openrtv-dl-" + crypto.randomUUID();
+    const bgMeta = {
+      entryFile: plan.entryFile,
+      tasks: urlTasks.map(t => ({ name: t.name, url: t.url })),
+      totalParts: plan.tasks.length,
+      completedBase: inlineDone,
+      estimatedBytes: plan.estimatedBytes || 0
+    };
+    const attached = await attachBgFetch(id, token, bgFetchId, bgMeta);
+    if (!attached) return false;
+
+    let bg;
+    try {
+      const label = payload.episodeTitle || payload.title || "Descarga";
+      const requests = urlTasks.map(t => new Request(t.url, { credentials: "omit" }));
+      bg = await reg.backgroundFetch.fetch(bgFetchId, requests, {
+        title: `Descargando: ${label}`,
+        icons: [{ src: notifIcon, sizes: "192x192", type: "image/png" }],
+        downloadTotal: plan.estimatedBytes > 0 ? plan.estimatedBytes : 0
+      });
+    } catch {
+      await clearBgFetch(id, token).catch(() => {});
+      return false;
+    }
+
+    active.bgFetchId = bgFetchId;
+    attachBgProgressListener(id, bg);
+    changed();
+
+    await new Promise((resolve) => {
+      const onAbort = () => {
+        bgWaiters.delete(id);
+        abortBgFetchById(bgFetchId);
+        resolve();
+      };
+      bgWaiters.set(id, () => {
+        signal.removeEventListener("abort", onAbort);
+        bgWaiters.delete(id);
+        resolve();
+      });
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    return true;
+  }
+
   async function transfer(id, token, payload) {
     const controller = new AbortController();
     const { signal } = controller;
-    active = { id, token, controller };
+    active = { id, token, controller, bgFetchId: "" };
     changed();
     if (payload.artworkUrl) {
       const url = thumbnail(api.safeMediaUrl(payload.artworkUrl));
@@ -186,15 +305,18 @@ function setupDownloads() {
         error.temporary = Boolean(payload.videoNodeId);
         throw error;
       }
+      const handledByBg = await tryBackgroundFetch(id, token, payload, url, signal);
+      if (handledByBg) return;
       const file = await saveMedia({ url, id, token, signal, prepareHls, onProgress: changed });
       signal.throwIfAborted();
       const local = new URL((config.basePath || "/") + "_offline/" + encodeURIComponent(id) + "/" + file, location.origin);
       await complete(id, token, local.href);
       publish({ type: "completed", label: payload.episodeTitle || payload.title || "Título" });
     } catch (error) {
-      if (!navigator.onLine || error instanceof TypeError || error.name === "TimeoutError" || error.temporary) {
-        const message = error.temporary ? error.message : "No se pudo conectar con la fuente. Puedes reintentar la descarga.";
-        await retryDownload(id, token, navigator.onLine, message).catch(() => {});
+      if (!navigator.onLine || document.hidden || error instanceof TypeError || error.name === "TimeoutError" || error.temporary) {
+        const countAttempt = navigator.onLine && !document.hidden;
+        const message = error.temporary ? error.message : (countAttempt ? "No se pudo conectar con la fuente. Puedes reintentar la descarga." : "");
+        await retryDownload(id, token, countAttempt, message).catch(() => {});
       } else if (!signal.aborted) {
         const message = error.name === "QuotaExceededError"
           ? "Se alcanzó el límite de descargas o la cuota del navegador. Libera espacio y reintenta."
@@ -257,8 +379,12 @@ function setupDownloads() {
   }
 
   function cancel(id, state) {
-    stopDownload(id, state).then(() => {
+    snapshot().then(async (data) => {
+      const target = (data.items || []).find(it => it.downloadId === id);
+      if (target?.bgFetchId) await abortBgFetchById(target.bgFetchId);
+      await stopDownload(id, state);
       if (active?.id === id) active.controller.abort();
+      bgWaiters.get(id)?.();
       changed();
       schedule();
       return updateSpace();
@@ -266,13 +392,14 @@ function setupDownloads() {
   }
 
   function refresh() {
+    reattachBackgroundFetches();
     updateSpace();
     schedule();
   }
 
   function returnToQueue() {
     const job = active;
-    if (!job) return;
+    if (!job || job.bgFetchId) return;
     retryDownload(job.id, job.token, false, "").then(changed).catch(() => {});
     job.controller.abort();
   }
@@ -291,8 +418,13 @@ function setupDownloads() {
     },
     removeDownload: id => cancel(id),
     clearAllDownloads() {
-      clearDownloads().then(() => {
+      snapshot().then(async (data) => {
+        for (const it of data.items || []) {
+          if (it?.bgFetchId) await abortBgFetchById(it.bgFetchId);
+        }
+        await clearDownloads();
         active?.controller.abort();
+        for (const resolve of [...bgWaiters.values()]) resolve();
         changed();
         caches.delete("openrtv-download-art").catch(() => {});
         return updateSpace();
@@ -319,6 +451,16 @@ function setupDownloads() {
       cancel(msg.downloadId || active?.id, "paused");
     } else if (msg?.type === "open-tab" && msg.tab) {
       window.RTVC_MOBILE?.openTab?.(msg.tab);
+    } else if (msg?.type === "bg-finished") {
+      if (msg.downloadId) bgWaiters.get(msg.downloadId)?.();
+      if (msg.outcome === "completed") {
+        publish({ type: "completed", label: msg.label || "Título" });
+      } else if (msg.outcome === "failed") {
+        publish({ type: "failed", label: msg.label || "Título", message: msg.message || "" });
+      } else {
+        publish();
+      }
+      schedule();
     } else {
       publish();
       schedule();
@@ -339,4 +481,5 @@ function setupDownloads() {
   window.addEventListener("offline", returnToQueue);
   window.addEventListener("pagehide", () => { leaving = true; returnToQueue(); });
   window.addEventListener("pageshow", () => { leaving = false; refresh(); });
+  reattachBackgroundFetches();
 }

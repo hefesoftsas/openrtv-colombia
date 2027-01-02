@@ -146,6 +146,7 @@
     let isHost = false;
     let roomState = null;
     let peers = [];
+    let messages = [];
     let eventSource = null;
     let localStream = null;
     let micEnabled = false;
@@ -177,6 +178,7 @@
       rtcReady,
       serverUrl: baseUrl,
       peers: peers.map((p) => ({ ...p })),
+      messages: messages.map((m) => ({ ...m })),
       state: roomState ? { ...roomState } : null
     });
 
@@ -484,6 +486,7 @@
         try {
           const data = JSON.parse(ev.data);
           if (Array.isArray(data.peers)) peers = data.peers;
+          if (Array.isArray(data.messages)) messages = data.messages.slice(-80);
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
           if (data.roomUrl) roomUrl = data.roomUrl;
           if (data.deepLink) deepLink = data.deepLink;
@@ -497,6 +500,7 @@
         try {
           const data = JSON.parse(ev.data);
           if (Array.isArray(data.peers)) peers = data.peers;
+          if (Array.isArray(data.messages)) messages = data.messages.slice(-80);
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
           syncPeerMesh();
           if (data.peer?.name) emitNotice(`${data.peer.name} se unió a la sala`);
@@ -508,6 +512,7 @@
         try {
           const data = JSON.parse(ev.data);
           if (Array.isArray(data.peers)) peers = data.peers;
+          if (Array.isArray(data.messages)) messages = data.messages.slice(-80);
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
           if (data.peerId) closePeerConnection(data.peerId);
           if (data.name) emitNotice(`${data.name} salió de la sala`);
@@ -553,6 +558,27 @@
           handleSignal(data);
         } catch {}
       });
+
+      eventSource.addEventListener("chat", (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || !msg.id) return;
+          if (!messages.some((m) => m.id === msg.id)) {
+            messages.push(msg);
+            if (messages.length > 80) messages.splice(0, messages.length - 80);
+          }
+          try { callbacks.onChat?.(msg); } catch {}
+          emitState();
+        } catch {}
+      });
+
+      eventSource.addEventListener("reaction", (ev) => {
+        try {
+          const reaction = JSON.parse(ev.data);
+          if (!reaction || !reaction.emoji) return;
+          try { callbacks.onReaction?.(reaction); } catch {}
+        } catch {}
+      });
     };
 
     const cleanupLocal = () => {
@@ -582,6 +608,7 @@
       token = "";
       isHost = false;
       peers = [];
+      messages = [];
       roomState = null;
     };
 
@@ -716,6 +743,7 @@
       isHost = Boolean(data.isHost);
       roomState = data.state || null;
       peers = Array.isArray(data.peers) ? data.peers : [];
+      messages = Array.isArray(data.messages) ? data.messages.slice(-80) : [];
       active = true;
       connectEvents();
       startHeartbeat();
@@ -788,11 +816,27 @@
       return out;
     };
 
+    const sendChat = async (text) => {
+      const clean = String(text || "").trim().slice(0, 400);
+      if (!active || !clean) return false;
+      const res = await postRoom("chat", { text: clean });
+      return Boolean(res && res.ok);
+    };
+
+    const sendReaction = async (emoji) => {
+      const clean = String(emoji || "").trim();
+      if (!active || !clean) return false;
+      const res = await postRoom("chat", { reaction: clean });
+      return Boolean(res && res.ok);
+    };
+
     return {
       createRoom,
       joinRoom,
       leave,
       sendSync,
+      sendChat,
+      sendReaction,
       enableMic,
       toggleMic,
       setDeafened,

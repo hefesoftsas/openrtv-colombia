@@ -43,6 +43,8 @@ public class WatchPartyController {
         void onRemoteSync(boolean playing, long targetPosMs, JSONObject media, String actorName, String action);
         void onNotice(String message);
         void onError(String message);
+        void onChatMessage(String author, String text, boolean isSelf);
+        void onReaction(String author, String emoji);
     }
 
     private final Activity activity;
@@ -253,6 +255,16 @@ public class WatchPartyController {
         eval("window.NativePartyBridge && window.NativePartyBridge.setDeafened(" + deafened + ");");
     }
 
+    public void sendChat(String text) {
+        if (!isActive() || !bridgeReady || TextUtils.isEmpty(text)) return;
+        eval("window.NativePartyBridge && window.NativePartyBridge.sendChat(" + JSONObject.quote(text.trim()) + ");");
+    }
+
+    public void sendReaction(String emoji) {
+        if (!isActive() || !bridgeReady || TextUtils.isEmpty(emoji)) return;
+        eval("window.NativePartyBridge && window.NativePartyBridge.sendReaction(" + JSONObject.quote(emoji.trim()) + ");");
+    }
+
     public void leave() {
         active = false;
         lastSnapshot = null;
@@ -379,6 +391,37 @@ public class WatchPartyController {
                 if (!released && callback != null && !TextUtils.isEmpty(message)) {
                     callback.onError(message);
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public void onPartyChat(final String msgJson) {
+            mainHandler.post(() -> {
+                if (released || callback == null) return;
+                try {
+                    JSONObject obj = new JSONObject(msgJson);
+                    if (obj.optBoolean("system")) return;
+                    String text = obj.optString("text", "").trim();
+                    if (text.isEmpty()) return;
+                    String author = obj.optString("name", "Invitado");
+                    String peerId = obj.optString("peerId", "");
+                    String myPeerId = lastSnapshot != null ? lastSnapshot.optString("peerId", "") : "";
+                    callback.onChatMessage(author, text, !myPeerId.isEmpty() && myPeerId.equals(peerId));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void onPartyReaction(final String reactionJson) {
+            mainHandler.post(() -> {
+                if (released || callback == null) return;
+                try {
+                    JSONObject obj = new JSONObject(reactionJson);
+                    String emoji = obj.optString("emoji", "").trim();
+                    if (emoji.isEmpty()) return;
+                    String author = obj.optString("name", "");
+                    callback.onReaction(author, emoji);
+                } catch (Exception ignored) {}
             });
         }
     }

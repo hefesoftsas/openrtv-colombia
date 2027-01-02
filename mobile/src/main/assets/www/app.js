@@ -247,6 +247,7 @@
     const canAskNotif = "Notification" in window && Notification.permission === "default";
     if (dlToastEvent) {
       const isErr = dlToastEvent.type === "failed";
+      bar.dataset.dlToastKey = "";
       bar.hidden = false;
       bar.classList.toggle("is-error", isErr);
       bar.classList.toggle("is-done", !isErr);
@@ -281,19 +282,30 @@
       current.bytesDownloaded ? formatBytes(current.bytesDownloaded) : "",
       activeItems.length > 1 ? `1 de ${activeItems.length}` : ""
     ].filter(Boolean).join(" · ");
+    const toastKey = `active:${current.downloadId}:${Number(canAskNotif)}`;
     bar.hidden = false;
     bar.classList.remove("is-error", "is-done");
+    if (bar.dataset.dlToastKey === toastKey) {
+      const subEl = bar.querySelector("[data-dl-toast-sub]");
+      const fillEl = bar.querySelector("[data-dl-toast-fill]");
+      const titleEl = bar.querySelector("[data-dl-toast-title]");
+      if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+      if (subEl && subEl.textContent !== meta) subEl.textContent = meta;
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      return;
+    }
+    bar.dataset.dlToastKey = toastKey;
     bar.innerHTML = `
       <div class="web-dl-toast-row">
         <div class="web-dl-toast-copy">
-          <div class="web-dl-toast-title">${esc(title)}</div>
-          <div class="web-dl-toast-sub">${esc(meta)}</div>
+          <div class="web-dl-toast-title" data-dl-toast-title>${esc(title)}</div>
+          <div class="web-dl-toast-sub" data-dl-toast-sub>${esc(meta)}</div>
         </div>
         <button type="button" class="web-dl-toast-btn" data-dl-toast-pause="${esc(current.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>
         <button type="button" class="web-dl-toast-btn primary" data-dl-toast-open>Ver</button>
         <button type="button" class="web-dl-toast-close" data-dl-toast-close aria-label="Ocultar">${ICONS.clear}</button>
       </div>
-      <div class="web-dl-toast-track"><div class="web-dl-toast-fill" style="width:${pct}%"></div></div>
+      <div class="web-dl-toast-track"><div class="web-dl-toast-fill" data-dl-toast-fill style="width:${pct}%"></div></div>
       ${canAskNotif ? `<div class="web-dl-toast-notif"><span>¿Mostrar progreso en notificaciones?</span><button type="button" data-dl-toast-notif>Activar avisos</button></div>` : ""}`;
     bar.querySelector("[data-dl-toast-pause]")?.addEventListener("click", (e) => {
       downloadBridge?.pauseDownload?.(e.currentTarget.dataset.dlToastPause);
@@ -2098,7 +2110,7 @@
     return { moviesAndAudio, seriesGroups };
   }
 
-  function storageCardHTML(itemCount, totalLabel) {
+  function storageCardInfo(itemCount, totalLabel) {
     const used = Number(state.downloads.totalBytes) || 0;
     const limit = Number(state.downloads.limitBytes) || 0;
     const free = Number(state.downloads.freeDeviceBytes) || 0;
@@ -2109,16 +2121,34 @@
     const subParts = [`${itemCount} ${itemCount === 1 ? "descarga" : "descargas"}`];
     if (webDownloads && state.downloads.storageEstimated) subParts.push(`${formatBytes(free)} libres en el navegador`);
     else if (free > 0) subParts.push(`Libre: ${formatBytes(free)}`);
+    return { used, limit, reached, widthPct: Math.max(used > 0 ? 3 : 0, pct), barCls, title, sub: subParts.join(" · ") };
+  }
+
+  function storageCardHTML(itemCount, totalLabel) {
+    const info = storageCardInfo(itemCount, totalLabel);
     return `<div class="dl-privacy-card">
-      <div class="dl-privacy-title">${esc(title)}</div>
-      ${limit > 0 ? `<div class="dl-quota-bar"><div class="dl-quota-fill ${barCls}" style="width:${Math.max(used > 0 ? 3 : 0, pct)}%"></div></div>` : ""}
-      <div class="dl-privacy-sub">${esc(subParts.join(" · "))}</div>
+      <div class="dl-privacy-title" data-dl-storage-title>${esc(info.title)}</div>
+      ${info.limit > 0 ? `<div class="dl-quota-bar"><div class="dl-quota-fill ${info.barCls}" data-dl-storage-fill style="width:${info.widthPct}%"></div></div>` : ""}
+      <div class="dl-privacy-sub" data-dl-storage-sub>${esc(info.sub)}</div>
       <div class="dl-privacy-actions">
         <button type="button" class="btn btn-secondary btn-sm dl-limit-btn" data-action="dl-open-limit">${ICONS.sliders} Cambiar límite</button>
         ${itemCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm btn-icon" data-action="dl-clear-all" aria-label="Borrar todas las descargas" title="Borrar todas las descargas">${ICONS.trash}</button>` : ""}
       </div>
-      ${reached ? `<div class="dl-limit-alert">Límite de almacenamiento alcanzado. Libera espacio o aumenta tu límite.</div>` : ""}
+      ${info.reached ? `<div class="dl-limit-alert">Límite de almacenamiento alcanzado. Libera espacio o aumenta tu límite.</div>` : ""}
     </div>`;
+  }
+
+  function patchStorageCard(root, itemCount, totalLabel) {
+    const info = storageCardInfo(itemCount, totalLabel);
+    const titleEl = root.querySelector("[data-dl-storage-title]");
+    const subEl = root.querySelector("[data-dl-storage-sub]");
+    const fillEl = root.querySelector("[data-dl-storage-fill]");
+    if (titleEl && titleEl.textContent !== info.title) titleEl.textContent = info.title;
+    if (subEl && subEl.textContent !== info.sub) subEl.textContent = info.sub;
+    if (fillEl) {
+      fillEl.style.width = `${info.widthPct}%`;
+      fillEl.className = `dl-quota-fill ${info.barCls}`;
+    }
   }
 
   function openDownloadLimitModal() {
@@ -2226,9 +2256,18 @@
     const rawItems = state.downloads.items || [];
     const items = state.kidsMode ? rawItems.filter((it) => it && it.isKids !== false) : rawItems;
     const total = formatBytes(state.downloads.totalBytes);
+    const existingPage = appContent.querySelector(".dl-page");
+    const hasLimit = (Number(state.downloads.limitBytes) || 0) > 0;
+    const reachedFlag = Number(Boolean(state.downloads.limitReached));
+
     if (!items.length) {
       state.downloadsSeriesKey = null;
-      appContent.innerHTML = `<div class="page-shell dl-page">
+      const emptySig = `empty|${Number(state.kidsMode)}|${Number(hasLimit)}|${reachedFlag}`;
+      if (existingPage && existingPage.dataset.dlSig === emptySig) {
+        patchStorageCard(existingPage, 0, total);
+        return;
+      }
+      appContent.innerHTML = `<div class="page-shell dl-page" data-dl-sig="${esc(emptySig)}">
         <h1 class="page-title">Descargas</h1>
         ${storageCardHTML(0, total)}
         <div class="state-box">
@@ -2244,42 +2283,62 @@
 
     const { moviesAndAudio, seriesGroups } = buildDownloadSeriesGroups(items);
 
-    const rowHTML = (it, omitSeason) => {
+    const rowInfo = (it, omitSeason) => {
       const isDone = it.state === "completed";
       const isActive = it.state === "downloading" || it.state === "queued" || it.state === "preparing";
       const isPaused = it.state === "paused" || it.state === "failed";
-      const thumbSrc = it.thumbPath || it.artworkUrl || "";
-      const title = it.episodeTitle || it.title || "Título";
+      const pct = Math.max(0, Math.min(100, Number(it.percent) || 0));
       const sizeStr = it.bytesDownloaded > 0 ? formatBytes(it.bytesDownloaded) : "";
       let statusLabel = "Listo para ver sin conexión";
       if (it.state === "preparing") statusLabel = "Preparando…";
       else if (it.state === "queued") statusLabel = !state.isOnline ? "Continúa al volver la conexión" : it.error ? "Reintentando automáticamente…" : "En cola…";
-      else if (it.state === "downloading") statusLabel = state.isOnline ? `Descargando ${it.percent || 0}%` : "Sin conexión · en espera";
+      else if (it.state === "downloading") statusLabel = state.isOnline ? `Descargando ${pct}%` : "Sin conexión · en espera";
       else if (it.state === "paused") {
         if (it.pausedByLimit) statusLabel = `Pausado · límite alcanzado (${formatLimitBytes(state.downloads.limitBytes)})`;
-        else statusLabel = state.isOnline ? `En pausa${it.percent ? ` · ${it.percent}%` : ""}` : "En pausa · Sin conexión";
+        else statusLabel = state.isOnline ? `En pausa${pct ? ` · ${pct}%` : ""}` : "En pausa · Sin conexión";
       }
       else if (it.state === "failed") statusLabel = state.isOnline ? (webDownloads && it.error || "Error · toca reintentar") : "Sin conexión · espera a conectarte";
       const alert = webDownloads && it.state === "failed";
       const meta = [omitSeason ? "" : it.seasonTitle, sizeStr, alert ? "Por reintentar" : statusLabel].filter(Boolean).join(" · ");
+      return { isDone, isActive, isPaused, pct, statusLabel, alert, meta, showBar: !isDone && pct > 0 };
+    };
+
+    const rowHTML = (it, omitSeason) => {
+      const info = rowInfo(it, omitSeason);
+      const thumbSrc = it.thumbPath || it.artworkUrl || "";
+      const title = it.episodeTitle || it.title || "Título";
       const resumeDisabled = !state.isOnline;
-      return `<div class="dl-card">
+      return `<div class="dl-card" data-dl-row-id="${esc(it.downloadId)}">
         <button class="dl-card-main" data-action="play-download" data-dl-id="${esc(it.downloadId)}">
           ${downloadThumbnail(thumbSrc)}
           <div class="ep-info">
             <div class="ep-title">${esc(title)}</div>
-            <div class="dl-meta">${esc(meta)}</div>
-            ${!isDone && it.percent ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${it.percent}%"></div></div>` : ""}
+            <div class="dl-meta" data-dl-meta>${esc(info.meta)}</div>
+            <div class="dl-progress-track" data-dl-track${info.showBar ? "" : " hidden"}><div class="dl-progress-fill" data-dl-fill style="width:${info.pct}%"></div></div>
           </div>
         </button>
         <div class="dl-actions">
-          ${isActive ? `<button class="dl-icon-btn" data-action="dl-pause" data-dl-id="${esc(it.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>` : ""}
-          ${isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
+          ${info.isActive ? `<button class="dl-icon-btn" data-action="dl-pause" data-dl-id="${esc(it.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>` : ""}
+          ${info.isPaused ? `<button class="dl-icon-btn${resumeDisabled ? " offline-disabled" : ""}" data-action="dl-resume" data-dl-id="${esc(it.downloadId)}" aria-label="${it.state === "failed" ? "Reintentar" : "Reanudar"}" ${resumeDisabled ? 'aria-disabled="true" disabled' : ""}>${it.state === "failed" ? ICONS.refresh : ICONS.play}</button>` : ""}
           <button class="dl-icon-btn danger" data-action="dl-remove" data-dl-id="${esc(it.downloadId)}" aria-label="Eliminar">${ICONS.trash}</button>
         </div>
-        ${alert ? `<p class="dl-error">${esc(statusLabel)}</p>` : ""}
+        ${info.alert ? `<p class="dl-error">${esc(info.statusLabel)}</p>` : ""}
       </div>`;
     };
+
+    const patchRow = (root, it, omitSeason) => {
+      const row = [...root.querySelectorAll("[data-dl-row-id]")].find((el) => el.dataset.dlRowId === it.downloadId);
+      if (!row) return;
+      const info = rowInfo(it, omitSeason);
+      const metaEl = row.querySelector("[data-dl-meta]");
+      const trackEl = row.querySelector("[data-dl-track]");
+      const fillEl = row.querySelector("[data-dl-fill]");
+      if (metaEl && metaEl.textContent !== info.meta) metaEl.textContent = info.meta;
+      if (trackEl) trackEl.hidden = !info.showBar;
+      if (fillEl) fillEl.style.width = `${info.pct}%`;
+    };
+
+    const itemSig = (it) => [it.downloadId, it.state, Number(Boolean(it.pausedByLimit)), it.error || "", it.thumbPath || it.artworkUrl || ""].join("~");
 
     // Level 2: Inside a Series Folder
     if (state.downloadsSeriesKey) {
@@ -2296,21 +2355,32 @@
           seasonsMap.get(sTitle).items.push(it);
         }
         const seasons = [...seasonsMap.values()].sort((a, b) => a.order - b.order);
-        const seasonsHTML = seasons.map((s) => {
-          s.items.sort((a, b) => (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0));
-          return `<div class="dl-group">
+        seasons.forEach((s) => s.items.sort((a, b) => (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0)));
+        const subtitle = `${group.items.length} ${group.items.length === 1 ? "capítulo" : "capítulos"}${group.totalBytes ? ` · ${formatBytes(group.totalBytes)}` : ""}`;
+        const seriesSig = ["series", group.key, Number(state.kidsMode), Number(state.isOnline),
+          ...seasons.flatMap((s) => [s.title, ...s.items.map(itemSig)])].join("|");
+
+        if (existingPage && existingPage.dataset.dlSig === seriesSig) {
+          const subEl = existingPage.querySelector("[data-dl-series-subtitle]");
+          if (subEl && subEl.textContent !== subtitle) subEl.textContent = subtitle;
+          for (const s of seasons) {
+            for (const it of s.items) patchRow(existingPage, it, true);
+          }
+          return;
+        }
+
+        const seasonsHTML = seasons.map((s) => `<div class="dl-group">
             <h2 class="dl-group-title"><span>${esc(s.title)}</span><span class="row-count">${s.items.length} cap.</span></h2>
             <div class="dl-list">${s.items.map((it) => rowHTML(it, true)).join("")}</div>
-          </div>`;
-        }).join("");
+          </div>`).join("");
 
-        appContent.innerHTML = `<div class="page-shell dl-page">
+        appContent.innerHTML = `<div class="page-shell dl-page" data-dl-sig="${esc(seriesSig)}">
           <div class="dl-series-bar">
             <button class="dl-back-btn" data-action="dl-series-back">${ICONS.back} Descargas</button>
             <button class="btn btn-ghost btn-sm" data-action="dl-remove-series" data-series-key="${esc(group.key)}">Borrar serie</button>
           </div>
           <h1 class="page-title">${esc(group.title)}</h1>
-          <p class="page-subtitle">${group.items.length} ${group.items.length === 1 ? "capítulo" : "capítulos"}${group.totalBytes ? ` · ${formatBytes(group.totalBytes)}` : ""}</p>
+          <p class="page-subtitle" data-dl-series-subtitle>${esc(subtitle)}</p>
           ${seasonsHTML}
         </div>`;
         if (prevScrollY > 0) window.scrollTo({ top: prevScrollY, behavior: "auto" });
@@ -2320,25 +2390,51 @@
     }
 
     // Level 1: Compact Series Folders + Standalone Movies/Audio
+    const seriesInfo = (g) => {
+      const countLabel = `${g.items.length} ${g.items.length === 1 ? "capítulo" : "capítulos"}`;
+      const avgPct = g.items.length ? Math.round(g.pctSum / g.items.length) : 0;
+      let status = "Listo sin conexión";
+      if (g.activeCount > 0) status = !state.isOnline ? "En espera de conexión" : avgPct ? `Descargando ${avgPct}%` : "En cola";
+      else if (g.failedCount > 0) status = `${g.failedCount} por reintentar`;
+      else if (g.pausedCount > 0) status = `${g.pausedCount} en pausa`;
+      else if (g.doneCount < g.items.length) status = `${g.doneCount}/${g.items.length} listos`;
+      const meta = [countLabel, g.totalBytes > 0 ? formatBytes(g.totalBytes) : "", status].filter(Boolean).join(" · ");
+      return { avgPct, meta, showBar: g.activeCount > 0 && avgPct > 0 };
+    };
+
+    const rootSig = ["root", Number(state.kidsMode), Number(state.isOnline), Number(hasLimit), reachedFlag,
+      ...[...seriesGroups.values()].map((g) => [g.key, g.items.length, g.activeCount, g.failedCount, g.pausedCount, g.doneCount, g.thumbSrc || ""].join("~")),
+      ...moviesAndAudio.map(itemSig)].join("|");
+
+    if (existingPage && existingPage.dataset.dlSig === rootSig) {
+      patchStorageCard(existingPage, items.length, total);
+      for (const g of seriesGroups.values()) {
+        const card = [...existingPage.querySelectorAll("[data-dl-series-card-key]")].find((el) => el.dataset.dlSeriesCardKey === g.key);
+        if (!card) continue;
+        const info = seriesInfo(g);
+        const metaEl = card.querySelector("[data-dl-meta]");
+        const trackEl = card.querySelector("[data-dl-track]");
+        const fillEl = card.querySelector("[data-dl-fill]");
+        if (metaEl && metaEl.textContent !== info.meta) metaEl.textContent = info.meta;
+        if (trackEl) trackEl.hidden = !info.showBar;
+        if (fillEl) fillEl.style.width = `${info.avgPct}%`;
+      }
+      for (const it of moviesAndAudio) patchRow(existingPage, it, false);
+      return;
+    }
+
     const seriesHTML = seriesGroups.size ? `<div class="dl-group">
       <h2 class="dl-group-title"><span>Series</span><span class="row-count">${seriesGroups.size}</span></h2>
       <div class="dl-list">${[...seriesGroups.values()].map((g) => {
-        const countLabel = `${g.items.length} ${g.items.length === 1 ? "capítulo" : "capítulos"}`;
-        const avgPct = g.items.length ? Math.round(g.pctSum / g.items.length) : 0;
-        let status = "Listo sin conexión";
-        if (g.activeCount > 0) status = !state.isOnline ? "En espera de conexión" : avgPct ? `Descargando ${avgPct}%` : "En cola";
-        else if (g.failedCount > 0) status = `${g.failedCount} por reintentar`;
-        else if (g.pausedCount > 0) status = `${g.pausedCount} en pausa`;
-        else if (g.doneCount < g.items.length) status = `${g.doneCount}/${g.items.length} listos`;
-        const meta = [countLabel, g.totalBytes > 0 ? formatBytes(g.totalBytes) : "", status].filter(Boolean).join(" · ");
-        return `<button class="dl-series-card" data-action="dl-open-series" data-series-key="${esc(g.key)}">
+        const info = seriesInfo(g);
+        return `<button class="dl-series-card" data-action="dl-open-series" data-series-key="${esc(g.key)}" data-dl-series-card-key="${esc(g.key)}">
           <div class="dl-stack-thumb">
             ${downloadThumbnail(g.thumbSrc)}
           </div>
           <div class="ep-info">
             <div class="ep-title">${esc(g.title)}</div>
-            <div class="dl-meta">${esc(meta)}</div>
-            ${g.activeCount > 0 && avgPct ? `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${avgPct}%"></div></div>` : ""}
+            <div class="dl-meta" data-dl-meta>${esc(info.meta)}</div>
+            <div class="dl-progress-track" data-dl-track${info.showBar ? "" : " hidden"}><div class="dl-progress-fill" data-dl-fill style="width:${info.avgPct}%"></div></div>
           </div>
           <span class="dl-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
         </button>`;
@@ -2350,7 +2446,7 @@
       <div class="dl-list">${moviesAndAudio.map((it) => rowHTML(it, false)).join("")}</div>
     </div>` : "";
 
-    appContent.innerHTML = `<div class="page-shell dl-page">
+    appContent.innerHTML = `<div class="page-shell dl-page" data-dl-sig="${esc(rootSig)}">
       <h1 class="page-title">Descargas</h1>
       ${storageCardHTML(items.length, total)}
       ${seriesHTML}

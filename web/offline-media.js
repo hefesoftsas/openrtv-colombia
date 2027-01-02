@@ -91,6 +91,8 @@ async function makePlan(response, signal) {
   const tasks = new Map();
   const files = new Map();
   const playlists = new Map();
+  let selectedBitrate = 0;
+  let totalDurationSec = 0;
   function nameFor(map, url, ext) {
     if (!map.has(url)) {
       if (files.size + playlists.size >= 25_000) throw new Error("La descarga supera la cantidad de archivos permitida.");
@@ -127,6 +129,7 @@ async function makePlan(response, signal) {
     if (lines.some(line => line.startsWith("#EXT-X-STREAM-INF:"))) {
       const variant = preferredVariant(lines);
       if (!variant) throw new Error("No se encontró una calidad compatible.");
+      selectedBitrate = Number(attr(variant.tag, "BANDWIDTH")) || 0;
       playlists.set(base, name);
       output = lines.filter(line => /^(#EXTM3U$|#EXT-X-(VERSION:|INDEPENDENT-SEGMENTS$|START:))/.test(line));
       for (const line of lines.filter(line => line.startsWith("#EXT-X-MEDIA:"))) {
@@ -140,20 +143,30 @@ async function makePlan(response, signal) {
       if (!lines.includes("#EXT-X-ENDLIST") || !lines.some(line => !line.startsWith("#"))) {
         throw new Error("Solo puedes guardar contenido bajo demanda, no transmisiones en vivo.");
       }
+      let playlistDuration = 0;
       output = lines.map(line => {
+        if (line.startsWith("#EXTINF:")) {
+          const sec = parseFloat(line.slice(8));
+          if (Number.isFinite(sec) && sec > 0) playlistDuration += sec;
+          return line;
+        }
         if (!line.startsWith("#")) return segment(line, base);
         if (!uri(line)) return line;
         if (/^#EXT-X-(MAP|PART):/.test(line)) return replaceUri(line, segment(uri(line), base));
         throw new Error("El manifiesto usa una referencia no compatible con descargas.");
       });
+      if (playlistDuration > totalDurationSec) totalDurationSec = playlistDuration;
     }
     tasks.set(name, { body: output.join("\n") + "\n", type: mediaTypes.m3u8 });
   }
   await parse(response, "inicio.m3u8", 0);
-  return tasks;
+  const estimatedBytes = selectedBitrate > 0 && totalDurationSec > 0
+    ? Math.round((selectedBitrate / 8) * totalDurationSec)
+    : 0;
+  return { tasks, estimatedBytes };
 }
 
-async function writeResponse(response, id, token, name, signal, onProgress, completedParts, totalParts) {
+export async function writeResponse(response, id, token, name, signal, onProgress, completedParts, totalParts) {
   const type = response.headers.get("Content-Type")?.split(";")[0] || mediaTypes[extension("https://offline.invalid/" + name)] ||
     "application/octet-stream";
   if (/^(text\/html|application\/(json|dash\+xml))(?:$|;)/i.test(type)) {
@@ -195,6 +208,39 @@ async function writeResponse(response, id, token, name, signal, onProgress, comp
   }
 }
 
+export async function planMedia({ url, signal, prepareHls }) {
+  const response = await fetchMedia(mediaUrl(url), signal);
+  if (extension(response.url) !== "m3u8" && !hasPlaylistType(response)) {
+    const ext = extension(response.url);
+    if (!mediaTypes[ext] && !/^(audio|video)\//i.test(response.headers.get("Content-Type") || "")) {
+      await response.body.cancel();
+      throw new Error("Este formato no está disponible para descargar.");
+    }
+    const entryFile = "inicio." + (mediaTypes[ext] ? ext : "bin");
+    const estimatedBytes = Number(response.headers.get("Content-Length")) || 0;
+    const finalUrl = response.url;
+    await response.body.cancel().catch(() => {});
+    return {
+      kind: "single",
+      entryFile,
+      fingerprint: finalUrl,
+      estimatedBytes,
+      tasks: [{ name: entryFile, url: finalUrl }]
+    };
+  }
+  const { tasks, estimatedBytes } = await makePlan(response, signal);
+  await prepareHls();
+  const rawPlan = new TextEncoder().encode(JSON.stringify([...tasks]));
+  const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", rawPlan))).join(".");
+  return {
+    kind: "hls",
+    entryFile: "inicio.m3u8",
+    fingerprint,
+    estimatedBytes,
+    tasks: [...tasks].map(([name, task]) => ({ name, ...task }))
+  };
+}
+
 export async function saveMedia({ url, id, token, signal, onProgress, prepareHls }) {
   const response = await fetchMedia(mediaUrl(url), signal);
   if (extension(response.url) !== "m3u8" && !hasPlaylistType(response)) {
@@ -209,7 +255,7 @@ export async function saveMedia({ url, id, token, signal, onProgress, prepareHls
     else await writeResponse(response, id, token, name, signal, onProgress, 0, 1);
     return name;
   }
-  const tasks = await makePlan(response, signal);
+  const { tasks } = await makePlan(response, signal);
   await prepareHls();
   const rawPlan = new TextEncoder().encode(JSON.stringify([...tasks]));
   const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", rawPlan))).join(".");
