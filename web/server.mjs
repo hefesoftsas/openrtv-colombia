@@ -85,7 +85,9 @@ const scripts = [
 ];
 const bell = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path data-news-bell-on hidden d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/><path data-news-bell-off d="M3 3l18 18M9 3.8A6 6 0 0 1 18 9v3.5M6 7.5V13l-2 4h13m-7 4h4"/></svg>';
 if (exportPages) {
-  const settings = { basePath, backendOrigin, hls: assetPath(versioned('/hls.light.min.js')),
+  const settings = { basePath, backendOrigin,
+    watchPartyOrigin: configEnv('WATCH_PARTY_URL') || backendOrigin || 'https://openrtv.cloud.hefesoft.com',
+    hls: assetPath(versioned('/hls.light.min.js')),
     altcha: assetPath(versioned('/altcha.js')) };
   scripts.splice(0, 1,
     '  <script>window.RTVC_WEB_CONFIG=' + JSON.stringify(settings).replaceAll('<', '\\u003c') + ';</script>',
@@ -164,11 +166,13 @@ if ((publicKey || supabaseUrl) &&
   throw new Error('Configura una URL de Supabase y su clave publicable.');
 }
 const desktop = configEnv('WEB_DESKTOP') === '1';
+const watchPartyOrigin = configEnv('WATCH_PARTY_URL') || (desktop ? 'https://openrtv.cloud.hefesoft.com' : '');
 const webCmsUrl = (process.env.OPENRTV_WEB_CMS_URL || '').replace(/\/+$/, '');
 const webHlsTemplate = process.env.OPENRTV_WEB_HLS_TEMPLATE || '';
 const webProviderName = process.env.OPENRTV_WEB_PROVIDER_NAME || 'Catálogo Web';
 const config = {
   desktop,
+  ...(watchPartyOrigin ? { watchPartyOrigin } : {}),
   ...(webCmsUrl ? {
     home: '/api/catalog/home',
     provider: {
@@ -183,6 +187,11 @@ const config = {
 const catalog = createCatalog();
 const configuredOrigin = !desktop && configEnv('WEB_PUBLIC_ORIGIN');
 const publicOrigin = configuredOrigin ? httpsOrigin(configuredOrigin, 'OPENRTV_WEB_PUBLIC_ORIGIN') : '';
+const watchParty = !exportPages
+  ? (await import('./build/watch-party-runtime.mjs')).createWatchPartyService({
+      getPublicOrigin: () => publicOrigin || 'https://openrtv.cloud.hefesoft.com'
+    })
+  : null;
 const mcp = !exportPages && publicOrigin && webCmsUrl
   ? (await import('./build/mcp-runtime.mjs')).createMcpService(publicOrigin, catalog) : null;
 const assistantListings = mcp ? [
@@ -453,9 +462,16 @@ async function handleRequest(req, res) {
   } catch {
     return send(400, 'text/plain', 'Solicitud inválida');
   }
+  if (watchParty && url.pathname.startsWith('/api/watch-party/')) {
+    return watchParty.handleRequest(req, res, url);
+  }
   if (mcp && url.pathname === '/mcp') return mcp.handle(req, res);
   if (notifications && url.pathname === '/api/notifications/subscription') return notifications.handle(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Método no permitido');
+  if (url.pathname === '/version.json') {
+    const revision = configEnv('WEB_REVISION');
+    return send(200, 'application/json', JSON.stringify({ revision: /^[a-f0-9]{40}$/.test(revision || '') ? revision : null }), 'no-store');
+  }
   if (mcp && (req.headers.host || req.headers[':authority']) === mcpHost) {
     if (url.pathname === '/.well-known/openai-apps-challenge' && openAiChallenge) {
       return send(200, 'text/plain', openAiChallenge, 'no-store');
@@ -498,6 +514,9 @@ async function handleRequest(req, res) {
     const snapshot = await catalog.refresh();
     if (!snapshot?.items.size) return sendStatic(req, res, await unavailableTitle, 'no-store', 'noindex', 503);
     return sendStatic(req, res, await getDirectoryPage(snapshot), 'public, max-age=300', robots);
+  }
+  if (/^\/sala\/[A-Za-z0-9]{4,10}\/?$/.test(url.pathname)) {
+    return sendStatic(req, res, await getHomePage(catalog.snapshot()), 'no-store', 'noindex, nofollow');
   }
   if (url.pathname === '/' || url.pathname.startsWith('/titulo/')) {
     const id = titleId(url.pathname === '/' ? url.searchParams.get('titulo') : url.pathname.slice(8));
@@ -606,5 +625,6 @@ if (exportPages) {
   const scheme = tls ? 'https://' : 'http://';
   void catalog.refresh();
   notifications?.start();
+  server.on('close', () => watchParty?.close());
   server.listen(port, host, () => console.log('Open RTV Colombia Web · ' + scheme + host + ':' + server.address().port));
 }
