@@ -6,6 +6,8 @@ def rankingsUrl = providers.environmentVariable("OPENRTV_SUPABASE_URL")
         .orElse(providers.environmentVariable("RTVC_SUPABASE_URL")).getOrElse("")
 def publishableKey = providers.environmentVariable("OPENRTV_SUPABASE_PUBLISHABLE_KEY")
         .orElse(providers.environmentVariable("RTVC_SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
+def watchPartyUrl = providers.environmentVariable("OPENRTV_WATCH_PARTY_URL")
+        .getOrElse("https://openrtv.cloud.hefesoft.com")
 if (publishableKey && !publishableKey.startsWith("sb_publishable_")) {
     throw new GradleException("OPENRTV_SUPABASE_PUBLISHABLE_KEY requires a Supabase publishable key")
 }
@@ -22,6 +24,7 @@ android {
         consumerProguardFiles 'consumer-rules.pro'
         buildConfigField "String", "RANKINGS_URL", groovy.json.JsonOutput.toJson(rankingsUrl.replaceAll('/+$', ''))
         buildConfigField "String", "SUPABASE_PUBLISHABLE_KEY", groovy.json.JsonOutput.toJson(publishableKey)
+        buildConfigField "String", "WATCH_PARTY_URL", groovy.json.JsonOutput.toJson(watchPartyUrl.replaceAll('/+$', ''))
     }
 
     buildFeatures {

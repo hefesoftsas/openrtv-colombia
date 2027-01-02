@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private String pendingOpenTab = null;
     private String pendingOpenTitleId = null;
     private String pendingAddonDeepLinkJson = null;
+    private String pendingPartyCode = null;
     private int lastInsetTop = 0;
     private int lastInsetBottom = 0;
     private int lastInsetLeft = 0;
@@ -465,6 +466,20 @@ public class MainActivity extends Activity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Uri data = intent.getData();
         if (data == null || !"openrtv".equalsIgnoreCase(data.getScheme())) return;
+        if ("party".equalsIgnoreCase(data.getHost())) {
+            String code = data.getQueryParameter("code");
+            if (TextUtils.isEmpty(code) && data.getLastPathSegment() != null) {
+                code = data.getLastPathSegment();
+            }
+            if (!TextUtils.isEmpty(code)) {
+                pendingPartyCode = code.trim().toUpperCase();
+                intent.setData(null);
+                if (pageLoaded && webView != null) {
+                    webView.postDelayed(this::flushPendingAddonDeepLink, 140);
+                }
+            }
+            return;
+        }
         String manifest = data.getQueryParameter("manifest");
         if (TextUtils.isEmpty(manifest)) manifest = data.getQueryParameter("url");
         String config = data.getQueryParameter("config");
@@ -486,10 +501,17 @@ public class MainActivity extends Activity {
     }
 
     private void flushPendingAddonDeepLink() {
-        if (webView == null || !pageLoaded || TextUtils.isEmpty(pendingAddonDeepLinkJson)) return;
-        String payload = JSONObject.quote(pendingAddonDeepLinkJson);
-        pendingAddonDeepLinkJson = null;
-        dispatchJs("window.RTVC_MOBILE && window.RTVC_MOBILE.onAddonDeepLink && window.RTVC_MOBILE.onAddonDeepLink(JSON.parse(" + payload + "));");
+        if (webView == null || !pageLoaded) return;
+        if (!TextUtils.isEmpty(pendingAddonDeepLinkJson)) {
+            String payload = JSONObject.quote(pendingAddonDeepLinkJson);
+            pendingAddonDeepLinkJson = null;
+            dispatchJs("window.RTVC_MOBILE && window.RTVC_MOBILE.onAddonDeepLink && window.RTVC_MOBILE.onAddonDeepLink(JSON.parse(" + payload + "));");
+        }
+        if (!TextUtils.isEmpty(pendingPartyCode)) {
+            String code = JSONObject.quote(pendingPartyCode);
+            pendingPartyCode = null;
+            dispatchJs("window.RTVC_MOBILE && window.RTVC_MOBILE.onPartyDeepLink && window.RTVC_MOBILE.onPartyDeepLink(" + code + ");");
+        }
     }
 
     private void handleNotificationIntent(Intent intent) {
@@ -597,7 +619,7 @@ public class MainActivity extends Activity {
             if (pendingVoiceQuery != null && pageLoaded) {
                 webView.postDelayed(this::flushPendingVoiceQuery, 120);
             }
-            if (pendingAddonDeepLinkJson != null && pageLoaded) {
+            if ((pendingAddonDeepLinkJson != null || pendingPartyCode != null) && pageLoaded) {
                 webView.postDelayed(this::flushPendingAddonDeepLink, 120);
             }
             dispatchJs("window.RTVC_MOBILE && window.RTVC_MOBILE.onAppResume && window.RTVC_MOBILE.onAppResume();");
@@ -813,6 +835,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getAddonPortalUrl() {
             return BuildConfig.ADDON_PORTAL_URL;
+        }
+
+        @JavascriptInterface
+        public String getWatchPartyUrl() {
+            return co.rtvcplay.core.BuildConfig.WATCH_PARTY_URL;
         }
 
         @JavascriptInterface

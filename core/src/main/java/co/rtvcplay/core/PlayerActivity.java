@@ -4,10 +4,13 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.RemoteAction;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -37,6 +40,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -53,6 +58,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -799,6 +805,15 @@ public class PlayerActivity extends Activity {
     private SubtitleView captions;
     private PlaybackRanking playbackRanking;
     private CinemaPillButton btnCast;
+    private CinemaPillButton btnWatchParty;
+    private WatchPartyController watchPartyController;
+    private JSONObject initialWatchPartyConfig;
+    private long partySuppressSyncUntilMs = 0L;
+    private boolean partyDeafened = false;
+    private LinearLayout partyHudBar;
+    private TextView partyHudLabel;
+    private CinemaIconButton partyHudMicBtn;
+    private final Runnable partyNoticeClearTask = () -> updatePartyHud(watchPartyController != null ? watchPartyController.getLastSnapshot() : null);
     private CinemaPillButton btnComments;
     private boolean commentsEnabled;
     private TvDiscussion discussion;
@@ -924,6 +939,9 @@ public class PlayerActivity extends Activity {
         registerPipReceiver();
         updatePipParams();
         startCurrentItem(resumePositionMs);
+        if (initialWatchPartyConfig != null) {
+            startWatchPartyWithConfig(initialWatchPartyConfig);
+        }
     }
 
     private boolean isCurrentlyInPip() {
@@ -1390,6 +1408,7 @@ public class PlayerActivity extends Activity {
             String cfgCms = ProviderStore.sanitizeOrigin(obj.optString("cmsBaseUrl", ""));
             cmsBaseUrl = !cfgCms.isEmpty() ? cfgCms : ProviderStore.getActiveCmsBaseUrl(this);
             resumePositionMs = Math.max(0L, obj.optLong("resumePositionMs", 0L));
+            initialWatchPartyConfig = obj.optJSONObject("watchParty");
 
             JSONArray arr = obj.optJSONArray("playlist");
             if (arr != null && arr.length() > 0) {
@@ -2051,6 +2070,10 @@ public class PlayerActivity extends Activity {
         btnCast.setOnClickListener(v -> openCastOverlay());
         actionsGroup.addView(btnCast, pillGap(10));
 
+        btnWatchParty = new CinemaPillButton(this, R.drawable.ic_player_cast, "Amigos", false);
+        btnWatchParty.setOnClickListener(v -> openWatchPartyDialog());
+        actionsGroup.addView(btnWatchParty, pillGap(10));
+
         if (commentsEnabled) {
             btnComments = new CinemaPillButton(this, R.drawable.ic_player_comments, "Comentarios", false);
             btnComments.setOnClickListener(view -> openDiscussion());
@@ -2112,6 +2135,39 @@ public class PlayerActivity extends Activity {
         ));
 
         videoStage.addView(osdContainer, matchParent());
+
+        // Floating Watch Party status HUD (only visible when connected to a room)
+        partyHudBar = new LinearLayout(this);
+        partyHudBar.setOrientation(LinearLayout.HORIZONTAL);
+        partyHudBar.setGravity(Gravity.CENTER_VERTICAL);
+        partyHudBar.setPadding(dp(12), dp(6), dp(8), dp(6));
+        partyHudBar.setVisibility(View.GONE);
+        GradientDrawable partyHudBg = new GradientDrawable();
+        partyHudBg.setColor(Color.parseColor("#CC0A1826"));
+        partyHudBg.setCornerRadius(dp(999));
+        partyHudBg.setStroke(dp(1), Color.parseColor("#662EE6A6"));
+        partyHudBar.setBackground(partyHudBg);
+        partyHudLabel = new TextView(this);
+        partyHudLabel.setTextColor(Color.parseColor("#E6FFF6"));
+        partyHudLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        partyHudLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        partyHudLabel.setSingleLine(true);
+        partyHudLabel.setEllipsize(TextUtils.TruncateAt.END);
+        partyHudLabel.setMaxWidth(dp(230));
+        partyHudLabel.setOnClickListener(v -> openWatchPartyDialog());
+        partyHudBar.addView(partyHudLabel, wrapParams(0, 0, dp(8), 0));
+        partyHudMicBtn = new CinemaIconButton(this, 32, 16, R.drawable.ic_party_mic_off, Color.parseColor("#2BFFFFFF"), 1.08f);
+        partyHudMicBtn.setContentDescription("Activar o silenciar micrófono");
+        partyHudMicBtn.setOnClickListener(v -> {
+            if (watchPartyController != null) watchPartyController.toggleMic();
+        });
+        partyHudBar.addView(partyHudMicBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        hudLp.topMargin = dp(isTvMode ? 24 : 58);
+        hudLp.rightMargin = dp(isTvMode ? 28 : 16);
+        videoStage.addView(partyHudBar, hudLp);
 
         // 6. Floating Bottom-Right Auto-Next Episode Card
         nextOverlay = new FrameLayout(this);
@@ -3537,6 +3593,7 @@ public class PlayerActivity extends Activity {
         lastKnownPositionMs = 0L;
         lastKnownDurationMs = 0L;
         startCurrentItem(startPosMs);
+        sendPartySyncIfActive(true, startPosMs, "media", true);
     }
 
     private void startCurrentItem(long startPosMs) {
@@ -4560,6 +4617,7 @@ public class PlayerActivity extends Activity {
         schedulePreviewIdleRelease();
         schedulePreEndTrigger(target);
         scheduleHideOsd();
+        sendPartySyncIfActive(player.isPlaying(), target, "seek", false);
     }
 
     private void cancelScrubbing(boolean restorePlayback) {
@@ -4643,6 +4701,9 @@ public class PlayerActivity extends Activity {
             cinemaTimeline.setProgress(pos / (float) dur);
             cinemaTimeline.setBuffered(buf / (float) dur);
         }
+        if (watchPartyController != null && watchPartyController.isActive()) {
+            watchPartyController.updatePlaybackState(player.isPlaying(), pos, buildCurrentPartyMedia());
+        }
     }
 
     private void togglePlayPause() {
@@ -4655,9 +4716,11 @@ public class PlayerActivity extends Activity {
         if (player.isPlaying()) {
             player.pause();
             flashActionHud(R.drawable.ic_player_pause);
+            sendPartySyncIfActive(false, player.getCurrentPosition(), "pause", false);
         } else {
             player.play();
             flashActionHud(R.drawable.ic_player_play);
+            sendPartySyncIfActive(true, player.getCurrentPosition(), "play", false);
         }
     }
 
@@ -4679,6 +4742,7 @@ public class PlayerActivity extends Activity {
         if (player.isPlaying()) {
             schedulePreEndTrigger(target);
         }
+        sendPartySyncIfActive(player.isPlaying(), target, "seek", false);
     }
 
     private void finishLoading() {
@@ -5426,7 +5490,305 @@ public class PlayerActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (watchPartyController != null) {
+            watchPartyController.onRequestPermissionsResult(requestCode, grantResults);
+        }
+    }
+
+    private WatchPartyController ensureWatchPartyController() {
+        if (watchPartyController != null) return watchPartyController;
+        watchPartyController = new WatchPartyController(this, rootContainer, new WatchPartyController.Callback() {
+            @Override
+            public void onStateChanged(JSONObject snapshot) {
+                updatePartyHud(snapshot);
+            }
+
+            @Override
+            public void onRemoteSync(boolean playing, long targetPosMs, JSONObject media, String actorName, String action) {
+                applyRemotePartySync(playing, targetPosMs, media, actorName, action);
+            }
+
+            @Override
+            public void onNotice(String message) {
+                showPartyHudNotice(message);
+            }
+
+            @Override
+            public void onError(String message) {
+                Toast.makeText(PlayerActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+        });
+        return watchPartyController;
+    }
+
+    private JSONObject buildCurrentPartyMedia() {
+        try {
+            PlaylistEntry entry = (playlistIndex >= 0 && playlistIndex < playlist.size())
+                    ? playlist.get(playlistIndex) : null;
+            JSONObject obj = new JSONObject();
+            obj.put("itemId", itemId == null ? "" : itemId);
+            obj.put("title", mainTitle == null ? "Open RTV Colombia" : mainTitle);
+            obj.put("subtitle", entry != null && !TextUtils.isEmpty(entry.subtitle) ? entry.subtitle : (mainSubtitle == null ? "" : mainSubtitle));
+            obj.put("streamUrl", entry != null ? (entry.streamUrl == null ? "" : entry.streamUrl) : "");
+            obj.put("assetId", entry != null ? (entry.assetId == null ? "" : entry.assetId) : "");
+            obj.put("videoNodeId", entry != null ? (entry.videoNodeId == null ? "" : entry.videoNodeId) : "");
+            obj.put("baseUrlHls", baseUrlHls == null ? "" : baseUrlHls);
+            obj.put("cmsBaseUrl", cmsBaseUrl == null ? "" : cmsBaseUrl);
+            obj.put("mediaType", mediaType == null ? "video" : mediaType);
+            obj.put("isLive", isLive);
+            obj.put("artworkUrl", entry != null && !TextUtils.isEmpty(entry.artworkUrl) ? entry.artworkUrl : (mainArtworkUrl == null ? "" : mainArtworkUrl));
+            obj.put("episodeId", entry != null ? (entry.episodeId == null ? "" : entry.episodeId) : "");
+            obj.put("episodeTitle", entry != null ? (entry.episodeTitle == null ? "" : entry.episodeTitle) : "");
+            obj.put("seasonTitle", entry != null ? (entry.seasonTitle == null ? "" : entry.seasonTitle) : "");
+            obj.put("playlistIndex", playlistIndex);
+            obj.put("duration", entry != null ? (entry.durationLabel == null ? "" : entry.durationLabel) : "");
+            return obj;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void startWatchPartyWithConfig(JSONObject rawCfg) {
+        try {
+            JSONObject cfg = new JSONObject(rawCfg.toString());
+            if (TextUtils.isEmpty(cfg.optString("client"))) {
+                cfg.put("client", isTvMode ? "tv" : "mobile");
+            }
+            if (TextUtils.isEmpty(cfg.optString("name"))) {
+                cfg.put("name", isTvMode ? "TV Sala" : "Móvil");
+            }
+            if (TextUtils.isEmpty(cfg.optString("serverUrl"))) {
+                cfg.put("serverUrl", BuildConfig.WATCH_PARTY_URL);
+            }
+            if (!"join".equals(cfg.optString("mode"))) {
+                cfg.put("mode", "create");
+                cfg.put("media", buildCurrentPartyMedia());
+                cfg.put("playing", player != null && player.getPlayWhenReady());
+                cfg.put("positionMs", player != null ? Math.max(0L, player.getCurrentPosition()) : resumePositionMs);
+            }
+            ensureWatchPartyController().start(cfg);
+        } catch (Exception ignored) {}
+    }
+
+    private void sendPartySyncIfActive(boolean playing, long posMs, String action, boolean force) {
+        if (watchPartyController == null || !watchPartyController.isActive()) return;
+        if (!force && SystemClock.elapsedRealtime() < partySuppressSyncUntilMs) return;
+        watchPartyController.sendSync(playing, posMs, buildCurrentPartyMedia(), action, force);
+    }
+
+    private void applyRemotePartySync(boolean playing, long targetPosMs, JSONObject media, String actorName, String action) {
+        partySuppressSyncUntilMs = SystemClock.elapsedRealtime() + 1500L;
+        if (media != null) {
+            String remItem = media.optString("itemId", "");
+            String remEp = media.optString("episodeId", "");
+            String remStream = media.optString("streamUrl", "");
+            PlaylistEntry curEntry = (playlistIndex >= 0 && playlistIndex < playlist.size()) ? playlist.get(playlistIndex) : null;
+            boolean sameItem = TextUtils.isEmpty(remItem) || remItem.equals(itemId);
+            boolean sameEp = curEntry == null || remEp.equals(curEntry.episodeId);
+            boolean sameStream = curEntry == null || TextUtils.isEmpty(remStream) || remStream.equals(curEntry.streamUrl);
+
+            if (!sameItem || !sameEp || !sameStream) {
+                int matchIdx = -1;
+                if (sameItem && !TextUtils.isEmpty(remEp)) {
+                    for (int i = 0; i < playlist.size(); i++) {
+                        if (remEp.equals(playlist.get(i).episodeId)) {
+                            matchIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (matchIdx >= 0) {
+                    playlistIndex = matchIdx;
+                    startCurrentItem(targetPosMs, playing);
+                    return;
+                }
+                itemId = remItem.isEmpty() ? itemId : remItem;
+                mainTitle = media.optString("title", mainTitle);
+                mainSubtitle = media.optString("subtitle", mainSubtitle);
+                mainArtworkUrl = media.optString("artworkUrl", mainArtworkUrl);
+                mediaType = media.optString("mediaType", mediaType);
+                isLive = media.optBoolean("isLive", false);
+                String cfgBase = media.optString("baseUrlHls", "");
+                if (!cfgBase.isEmpty() && cfgBase.contains("[node:field_asset_id]")) baseUrlHls = cfgBase;
+                PlaylistEntry replacement = new PlaylistEntry();
+                replacement.episodeId = remEp;
+                replacement.episodeTitle = media.optString("episodeTitle", "");
+                replacement.seasonTitle = media.optString("seasonTitle", "");
+                replacement.title = mainTitle;
+                replacement.subtitle = mainSubtitle;
+                replacement.artworkUrl = mainArtworkUrl;
+                replacement.streamUrl = remStream;
+                replacement.assetId = media.optString("assetId", "");
+                replacement.videoNodeId = media.optString("videoNodeId", "");
+                replacement.durationLabel = media.optString("duration", "");
+                playlist.clear();
+                playlist.add(replacement);
+                playlistIndex = 0;
+                startCurrentItem(targetPosMs, playing);
+                return;
+            }
+        }
+        if (player == null) return;
+        if (!isLive && targetPosMs >= 0L) {
+            long drift = Math.abs(player.getCurrentPosition() - targetPosMs);
+            if (drift > 1800L) {
+                player.seekTo(targetPosMs);
+                updateProgressUI();
+            }
+        }
+        if (playing && !player.getPlayWhenReady()) {
+            player.play();
+        } else if (!playing && player.getPlayWhenReady()) {
+            player.pause();
+        }
+    }
+
+    private void showPartyHudNotice(String message) {
+        if (partyHudBar == null || partyHudLabel == null || TextUtils.isEmpty(message)) return;
+        partyHudBar.setVisibility(View.VISIBLE);
+        partyHudLabel.setText(message);
+        handler.removeCallbacks(partyNoticeClearTask);
+        handler.postDelayed(partyNoticeClearTask, 3200L);
+    }
+
+    private void updatePartyHud(JSONObject snapshot) {
+        boolean active = snapshot != null && snapshot.optBoolean("active", false);
+        if (btnWatchParty != null) {
+            if (active) {
+                String code = snapshot.optString("code", "");
+                JSONArray peers = snapshot.optJSONArray("peers");
+                int count = peers != null ? peers.length() : 1;
+                btnWatchParty.setLabel("Sala " + code + " · " + count);
+                btnWatchParty.setActiveToggle(true);
+            } else {
+                btnWatchParty.setLabel("Amigos");
+                btnWatchParty.setActiveToggle(false);
+            }
+        }
+        if (partyHudBar == null || partyHudLabel == null || partyHudMicBtn == null) return;
+        if (!active) {
+            partyHudBar.setVisibility(View.GONE);
+            return;
+        }
+        String code = snapshot.optString("code", "");
+        JSONArray peers = snapshot.optJSONArray("peers");
+        int count = peers != null ? peers.length() : 1;
+        String speaker = "";
+        if (peers != null) {
+            for (int i = 0; i < peers.length(); i++) {
+                JSONObject p = peers.optJSONObject(i);
+                if (p != null && p.optBoolean("speaking")) {
+                    speaker = p.optString("name", "");
+                    break;
+                }
+            }
+        }
+        boolean micEnabled = snapshot.optBoolean("micEnabled", false);
+        partyHudLabel.setText(!speaker.isEmpty()
+                ? "● " + speaker + " hablando…"
+                : "● SALA " + code + " · " + count);
+        partyHudMicBtn.setIcon(micEnabled ? R.drawable.ic_voice_mic : R.drawable.ic_party_mic_off);
+        partyHudBar.setVisibility(View.VISIBLE);
+    }
+
+    private void openWatchPartyDialog() {
+        JSONObject snap = watchPartyController != null ? watchPartyController.getLastSnapshot() : null;
+        if (snap == null || !snap.optBoolean("active", false)) {
+            final String[] opts = new String[]{"Crear sala con este título", "Unirse con código"};
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Ver con amigos")
+                    .setItems(opts, (d, which) -> {
+                        if (which == 0) {
+                            try {
+                                JSONObject cfg = new JSONObject();
+                                cfg.put("mode", "create");
+                                startWatchPartyWithConfig(cfg);
+                            } catch (Exception ignored) {}
+                        } else {
+                            openJoinPartyCodeDialog();
+                        }
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+            return;
+        }
+
+        String code = snap.optString("code", "");
+        String roomUrl = snap.optString("roomUrl", BuildConfig.WATCH_PARTY_URL + "/sala/" + code);
+        boolean micEnabled = snap.optBoolean("micEnabled", false);
+        String peersText = WatchPartyController.summarizePeers(snap);
+        String msg = "Código: " + code + "\n" + roomUrl
+                + (peersText.isEmpty() ? "" : "\n\nEn la sala:\n" + peersText);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Sala " + code + " · Voz WebRTC")
+                .setMessage(msg)
+                .setPositiveButton(micEnabled ? "Silenciar mic" : "Activar mic", (d, w) -> {
+                    if (watchPartyController != null) watchPartyController.toggleMic();
+                })
+                .setNeutralButton(isTvMode ? (partyDeafened ? "Escuchar voces" : "Silenciar voces") : "Compartir enlace", (d, w) -> {
+                    if (isTvMode) {
+                        partyDeafened = !partyDeafened;
+                        if (watchPartyController != null) watchPartyController.setDeafened(partyDeafened);
+                    } else {
+                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Sala Open RTV", roomUrl));
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, "Únete a mi sala en Open RTV Colombia (" + code + "): " + roomUrl);
+                        try { startActivity(Intent.createChooser(send, "Compartir sala")); } catch (Exception ignored) {}
+                    }
+                })
+                .setNegativeButton("Salir de sala", (d, w) -> {
+                    if (watchPartyController != null) watchPartyController.leave();
+                })
+                .show();
+    }
+
+    private void openJoinPartyCodeDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_GO);
+        input.setHint("Ej: K7M9P2");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.parseColor("#A1A1AA"));
+
+        FrameLayout wrap = new FrameLayout(this);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        int pad = dp(20);
+        lp.setMargins(pad, pad / 2, pad, pad / 4);
+        wrap.addView(input, lp);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Unirse con código")
+                .setView(wrap)
+                .setPositiveButton("Unirse", (d, w) -> {
+                    String val = input.getText() != null ? input.getText().toString().trim().toUpperCase(Locale.ROOT) : "";
+                    if (val.length() >= 4) {
+                        try {
+                            JSONObject cfg = new JSONObject();
+                            cfg.put("mode", "join");
+                            cfg.put("code", val);
+                            startWatchPartyWithConfig(cfg);
+                        } catch (Exception ignored) {}
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dialog.show();
+        input.requestFocus();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (watchPartyController != null) {
+            watchPartyController.release();
+            watchPartyController = null;
+        }
         if (castController != null) castController.release();
         if (portraitCommentsPanel != null) portraitCommentsPanel.release();
         if (discussion != null) discussion.release();

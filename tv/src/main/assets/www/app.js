@@ -1905,6 +1905,7 @@
           ${d.synopsis ? `<p class="modal-lead">${esc(d.synopsis)}</p>` : ""}
           <div class="modal-actions">
             <button type="button" id="modal-play-btn" class="btn btn-primary" data-focusable="true">${esc(playText)}</button>
+            <button type="button" id="modal-party-btn" class="btn btn-ghost" data-focusable="true">Ver con amigos</button>
             ${trailerBtnHTML}
             ${listSectionHTML ? `<button type="button" id="modal-section-btn" class="btn btn-ghost" data-focusable="true">${sectionLabel} <span aria-hidden="true">⌄</span></button>` : ""}
             <button type="button" id="modal-info-btn" class="btn btn-ghost" data-focusable="true">Ver más información</button>
@@ -1929,6 +1930,8 @@
       </div>`;
 
     document.getElementById("modal-play-btn").addEventListener("click", () => playFromDetail(d, null, null));
+    const wpBtn = document.getElementById("modal-party-btn");
+    if (wpBtn) wpBtn.addEventListener("click", () => startTvWatchPartyFromDetail(d));
     const tBtn = document.getElementById("modal-trailer-btn");
     if (tBtn) tBtn.addEventListener("click", () => playTrailer(d));
     document.getElementById("modal-mylist-btn").addEventListener("click", () => toggleMyList(d));
@@ -3509,6 +3512,129 @@
   tvRail.querySelectorAll("[data-action='tab']").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+  function startTvWatchPartyFromDetail(detail) {
+    if (!detail) return;
+    previewEngine.stop();
+    const saved = getProgress(detail.id);
+    const resumeMs = saved && !saved.completed && saved.positionMs > 5000 ? saved.positionMs : 0;
+    const baseUrlHls = detail.baseUrlHls || API.getBaseUrlHls();
+    const payload = {
+      itemId: String(detail.id),
+      title: detail.title,
+      subtitle: detail.brand || detail.category || "",
+      artworkUrl: detail.backdropUrl || detail.posterUrl || "",
+      mediaType: detail.mediaType === "audio" ? "audio" : "video",
+      isLive: Boolean(detail.isLive),
+      resumePositionMs: resumeMs,
+      trailerAssetId: detail.trailerAssetId || "",
+      rankedPlayback: !state.kidsMode,
+      commentsEnabled: canShowTitleComments(detail),
+      watchParty: {
+        mode: "create",
+        name: window.RTVC_WATCH_PARTY?.getSavedName?.("tv") || "TV Sala",
+        serverUrl: window.RTVC_WATCH_PARTY?.getServerUrl?.() || ""
+      }
+    };
+    if (detail.streamUrl) {
+      payload.streamUrl = detail.streamUrl;
+    } else if (detail.mediaType === "video" && detail.videoAssetId) {
+      payload.assetId = detail.videoAssetId;
+      payload.baseUrlHls = baseUrlHls;
+    } else if (detail.seasons && detail.seasons.length > 0) {
+      const playlist = detail.seasons.flatMap((season, index) => season.episodes.map((ep) => ({
+        episodeId: String(ep.episodeId),
+        title: detail.title,
+        episodeTitle: ep.title,
+        episodeNumber: String(ep.num),
+        episodeSynopsis: ep.synopsis || "",
+        seasonId: String(index),
+        seasonTitle: season.title,
+        subtitle: [season.title, ep.title].filter(Boolean).join(" · "),
+        artworkUrl: ep.artworkUrl || detail.backdropUrl || "",
+        videoNodeId: String(ep.videoNodeId || ep.episodeId),
+        assetId: ep.assetId || "",
+        streamUrl: ep.streamUrl || "",
+        duration: ep.duration || ""
+      })));
+      if (!playlist.length) {
+        showToast("No hay episodios disponibles para compartir.");
+        return;
+      }
+      payload.playlist = playlist;
+      payload.playlistIndex = 0;
+      payload.baseUrlHls = baseUrlHls;
+    } else if (detail.audios && detail.audios.length > 0) {
+      payload.mediaType = "audio";
+      payload.playlist = detail.audios.map((a) => ({
+        episodeId: String(a.episodeId),
+        title: detail.title,
+        episodeTitle: a.title,
+        subtitle: a.title,
+        artworkUrl: a.artworkUrl || detail.posterUrl || "",
+        streamUrl: a.streamUrl || "",
+        duration: a.duration || ""
+      }));
+      payload.playlistIndex = 0;
+    } else {
+      showToast("Este título no tiene video disponible.");
+      return;
+    }
+    callNativePlayer(payload);
+  }
+
+  async function joinTvWatchPartyByCode(rawCode) {
+    const cleanCode = window.RTVC_WATCH_PARTY?.normalizeCode?.(rawCode) || "";
+    if (!cleanCode || cleanCode.length < 4) {
+      showToast("Código de sala inválido.");
+      return;
+    }
+    setBusy(true, `Buscando sala ${cleanCode}…`);
+    try {
+      const info = await window.RTVC_WATCH_PARTY.inspectRoom(cleanCode);
+      const rem = info?.state?.media;
+      setBusy(false);
+      if (!rem) {
+        showToast("La sala existe, pero aún no tiene un título iniciado.");
+        return;
+      }
+      const targetPos = window.RTVC_WATCH_PARTY.computeTargetPositionMs(info.state);
+      callNativePlayer({
+        itemId: rem.itemId || "party",
+        title: rem.title || "Open RTV Colombia",
+        subtitle: rem.subtitle || "",
+        artworkUrl: rem.artworkUrl || "",
+        mediaType: rem.mediaType || "video",
+        isLive: Boolean(rem.isLive),
+        streamUrl: rem.streamUrl || "",
+        assetId: rem.assetId || "",
+        videoNodeId: rem.videoNodeId || "",
+        baseUrlHls: rem.baseUrlHls || API.getBaseUrlHls(),
+        cmsBaseUrl: rem.cmsBaseUrl || "",
+        episodeId: rem.episodeId || "",
+        resumePositionMs: targetPos,
+        watchParty: {
+          mode: "join",
+          code: cleanCode,
+          name: window.RTVC_WATCH_PARTY?.getSavedName?.("tv") || "TV Sala",
+          serverUrl: window.RTVC_WATCH_PARTY.getServerUrl()
+        }
+      });
+    } catch (err) {
+      setBusy(false);
+      showToast(err?.message || "Sala no encontrada o expirada.");
+    }
+  }
+
+  const railPartyBtn = document.getElementById("rail-party");
+  if (railPartyBtn) {
+    railPartyBtn.addEventListener("click", () => {
+      if (window.AndroidTV?.openNativePartyCodeDialog) {
+        window.AndroidTV.openNativePartyCodeDialog();
+      } else {
+        showToast("Función disponible en Open RTV Colombia TV.");
+      }
+    });
+  }
   document.getElementById("rail-providers").addEventListener("click", () => {
     tvRail.classList.remove("expanded");
     openTvProvidersModal();
@@ -3547,6 +3673,8 @@
     },
     onPlaybackResult: onPlaybackResult,
     onAddonDeepLink: handleTvAddonDeepLink,
+    onPartyCodeEntered: joinTvWatchPartyByCode,
+    onPartyDeepLink: joinTvWatchPartyByCode,
     onManualProviderUrl: handleTvManualProviderUrl,
     onAppResume: onAppResume,
     releaseBackgroundPreview: () => {

@@ -60,6 +60,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="openrtv" android:host="install" />
                 <data android:scheme="openrtv" android:host="addon" />
+                <data android:scheme="openrtv" android:host="party" />
             </intent-filter>
         </activity>
 

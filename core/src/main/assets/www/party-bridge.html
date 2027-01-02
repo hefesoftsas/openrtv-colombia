@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open RTV Watch Party Bridge</title>
+</head>
+<body>
+  <div id="rtvc-party-audio" hidden aria-hidden="true"></div>
+  <script src="watch-party.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      let lastPlayback = { playing: false, positionMs: 0, playbackRate: 1, media: null };
+
+      const host = () => window.AndroidPartyHost || null;
+
+      const session = window.RTVC_WATCH_PARTY.createSession({
+        onStateChange(snapshot) {
+          host()?.onPartyState?.(JSON.stringify(snapshot));
+        },
+        onRemoteSync(state, targetPosMs) {
+          host()?.onPartySync?.(JSON.stringify({
+            playing: Boolean(state?.playing),
+            targetPosMs: Math.max(0, Math.floor(Number(targetPosMs) || 0)),
+            playbackRate: Number(state?.playbackRate) || 1,
+            action: state?.action || "state",
+            actorName: state?.actorName || "",
+            media: state?.media || null
+          }));
+        },
+        onNotice(message) {
+          host()?.onPartyNotice?.(String(message || ""));
+        },
+        onError(message) {
+          host()?.onPartyError?.(String(message || ""));
+        },
+        getPlaybackState() {
+          return lastPlayback;
+        }
+      });
+
+      window.NativePartyBridge = {
+        start(rawConfig) {
+          let cfg;
+          try {
+            cfg = typeof rawConfig === "string" ? JSON.parse(rawConfig) : (rawConfig || {});
+          } catch {
+            host()?.onPartyError?.("Configuración de sala inválida.");
+            return;
+          }
+          lastPlayback = {
+            playing: Boolean(cfg.playing),
+            positionMs: Math.max(0, Math.floor(Number(cfg.positionMs) || 0)),
+            playbackRate: 1,
+            media: cfg.media || null
+          };
+          const task = cfg.mode === "join"
+            ? session.joinRoom({
+                code: cfg.code,
+                name: cfg.name,
+                client: cfg.client || "mobile",
+                serverUrl: cfg.serverUrl
+              })
+            : session.createRoom({
+                name: cfg.name,
+                client: cfg.client || "mobile",
+                media: cfg.media,
+                playing: Boolean(cfg.playing),
+                positionMs: Math.max(0, Math.floor(Number(cfg.positionMs) || 0)),
+                serverUrl: cfg.serverUrl
+              });
+          task.catch((err) => {
+            host()?.onPartyError?.(err?.message || "No se pudo conectar a la sala.");
+          });
+        },
+        sendSync(rawSync) {
+          let payload;
+          try {
+            payload = typeof rawSync === "string" ? JSON.parse(rawSync) : (rawSync || {});
+          } catch {
+            return;
+          }
+          lastPlayback = {
+            playing: Boolean(payload.playing),
+            positionMs: Math.max(0, Math.floor(Number(payload.positionMs) || 0)),
+            playbackRate: Number(payload.playbackRate) || 1,
+            media: payload.media || lastPlayback.media
+          };
+          session.sendSync(payload);
+        },
+        updatePlaybackState(rawState) {
+          try {
+            const st = typeof rawState === "string" ? JSON.parse(rawState) : (rawState || {});
+            lastPlayback = {
+              playing: Boolean(st.playing),
+              positionMs: Math.max(0, Math.floor(Number(st.positionMs) || 0)),
+              playbackRate: Number(st.playbackRate) || 1,
+              media: st.media || lastPlayback.media
+            };
+          } catch {}
+        },
+        toggleMic() {
+          session.toggleMic().catch(() => {});
+        },
+        enableMic() {
+          session.enableMic().catch(() => {});
+        },
+        setDeafened(flag) {
+          session.setDeafened(Boolean(flag));
+        },
+        leave() {
+          session.leave();
+        }
+      };
+
+      host()?.onBridgeReady?.();
+    })();
+  </script>
+</body>
+</html>

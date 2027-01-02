@@ -72,6 +72,7 @@
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
     comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 4H3v13h5l4 4v-4h9zM7 9h10M7 13h7"/></svg>',
+    friends: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 5H5v14h14v-8M13 5h6v6m0-6-8 8"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/></svg>',
@@ -163,6 +164,7 @@
     downloadsSeriesKey: null,
     dlLimitOpen: false,
     dlLimitDraftGb: 5,
+    partyJoinOpen: false,
     homeSectionView: null,
     lastHomeData: null,
     isOnline: window.AndroidMobile?.isOnline ? Boolean(window.AndroidMobile.isOnline()) : !web?.offline && navigator.onLine !== false
@@ -469,6 +471,9 @@
   const providersModal = document.getElementById("providers-modal");
   const providersClose = document.getElementById("providers-close");
   const providersContent = document.getElementById("providers-content");
+  const partyJoinModal = document.getElementById("party-join-modal");
+  const partyJoinClose = document.getElementById("party-join-close");
+  const partyJoinContent = document.getElementById("party-join-content");
   const addonInstallModal = document.getElementById("addon-install-modal");
   const addonInstallClose = document.getElementById("addon-install-close");
   const addonInstallContent = document.getElementById("addon-install-content");
@@ -838,6 +843,178 @@
       bridge.playMedia(JSON.stringify(payload));
     } else {
       showToast("Reproducción nativa solo disponible en la app Android.");
+    }
+  }
+
+  function startWatchPartyFromDetail(detail) {
+    if (!detail) return;
+    const saved = getProgress(detail.id);
+    const resumeMs = saved && !saved.completed && saved.positionMs > 5000 ? saved.positionMs : 0;
+    const baseUrlHls = detail.baseUrlHls || API.getBaseUrlHls();
+    const cmsBaseUrl = detail.cmsBaseUrl || API.getActiveCmsBaseUrl?.() || "";
+    const meta = resolvePlayerMetadataSync(detail);
+    const common = Object.assign({
+      itemId: String(detail.id),
+      title: detail.title,
+      subtitle: detail.brand || detail.category || "",
+      artworkUrl: detail.backdropUrl || detail.posterUrl || "",
+      mediaType: detail.mediaType === "audio" ? "audio" : "video",
+      isLive: Boolean(detail.isLive),
+      resumePositionMs: resumeMs,
+      trailerAssetId: detail.trailerAssetId || "",
+      cmsBaseUrl,
+      rankedPlayback: !state.kidsMode && Boolean(cmsBaseUrl),
+      commentsEnabled: !state.kidsMode && Boolean(cmsBaseUrl) && /^[1-9]\d{0,8}$/.test(String(detail.id)),
+      watchParty: {
+        mode: "create",
+        name: window.RTVC_WATCH_PARTY?.getSavedName?.() || "Invitado",
+        serverUrl: window.RTVC_WATCH_PARTY?.getServerUrl?.() || ""
+      }
+    }, meta);
+
+    if (detail.streamUrl) {
+      common.streamUrl = detail.streamUrl;
+    } else if (detail.mediaType === "video" && detail.videoAssetId) {
+      common.assetId = detail.videoAssetId;
+      common.baseUrlHls = baseUrlHls;
+    } else if (detail.seasons && detail.seasons.length > 0) {
+      const sIdx = state.detailData === detail ? state.detailSeasonIdx : 0;
+      const playlist = detail.seasons.flatMap((s, si) => s.episodes.map((ep) => ({
+        episodeId: String(ep.episodeId),
+        title: detail.title,
+        episodeTitle: ep.title,
+        episodeNumber: String(ep.num),
+        episodeSynopsis: ep.synopsis || "",
+        seasonId: String(si),
+        seasonTitle: s.title,
+        subtitle: [s.title, ep.title].filter(Boolean).join(" · "),
+        artworkUrl: ep.artworkUrl || detail.backdropUrl || detail.posterUrl || "",
+        videoNodeId: String(ep.videoNodeId || ep.episodeId),
+        assetId: ep.assetId || "",
+        streamUrl: ep.streamUrl || "",
+        duration: ep.duration || ""
+      })));
+      if (!playlist.length) {
+        showToast("No hay episodios disponibles para compartir.");
+        return;
+      }
+      common.playlist = playlist;
+      common.playlistIndex = Math.max(0, playlist.findIndex((ep) => ep.seasonId === String(sIdx)));
+      common.baseUrlHls = baseUrlHls;
+    } else if (detail.audios && detail.audios.length > 0) {
+      common.mediaType = "audio";
+      common.playlist = detail.audios.map((a) => ({
+        episodeId: String(a.episodeId),
+        title: detail.title,
+        episodeTitle: a.title,
+        subtitle: a.title,
+        artworkUrl: a.artworkUrl || detail.posterUrl || "",
+        streamUrl: a.streamUrl || "",
+        duration: a.duration || ""
+      }));
+      common.playlistIndex = 0;
+    } else {
+      showToast("Este título no tiene señal disponible para iniciar una sala.");
+      return;
+    }
+    previewEngine.stop();
+    if (window.RTVC_WEB?.startWatchParty) {
+      window.RTVC_WEB.startWatchParty(common);
+    } else {
+      callNativePlayer(common);
+    }
+  }
+
+  function openPartyJoinModal(prefillCode = "") {
+    if (!partyJoinModal || !partyJoinContent) return;
+    state.partyJoinOpen = true;
+    const savedName = window.RTVC_WATCH_PARTY?.getSavedName?.() || "Invitado";
+    partyJoinContent.innerHTML = `
+      <div class="dl-limit-head">
+        <h2>Ver con amigos</h2>
+        <p class="dl-limit-sub">Únete a una sala existente con su código para ver sincronizado y hablar por voz (WebRTC).</p>
+      </div>
+      <div style="display:grid;gap:12px;margin-top:12px;">
+        <label style="display:grid;gap:5px;font-size:0.85rem;color:var(--text-dim);">
+          Tu nombre
+          <input id="party-join-name" type="text" maxlength="28" value="${esc(savedName)}" placeholder="Invitado" style="width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:#0c1420;color:#fff;font:inherit;" />
+        </label>
+        <label style="display:grid;gap:5px;font-size:0.85rem;color:var(--text-dim);">
+          Código de sala (6 letras/números)
+          <input id="party-join-code" type="text" maxlength="10" value="${esc(prefillCode)}" placeholder="K7M9P2" autocapitalize="characters" spellcheck="false" style="width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:#0c1420;color:#fff;font:inherit;font-size:1.05rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;" />
+        </label>
+        <p id="party-join-error" style="margin:0;color:#ffb0be;font-size:0.85rem;" hidden></p>
+        <button class="btn btn-primary" data-action="party-join-submit">Unirse a la sala</button>
+      </div>`;
+    partyJoinModal.hidden = false;
+    document.body.classList.add("modal-open");
+    setTimeout(() => document.getElementById(prefillCode ? "party-join-name" : "party-join-code")?.focus(), 40);
+  }
+
+  function closePartyJoinModal() {
+    if (!partyJoinModal) return;
+    state.partyJoinOpen = false;
+    partyJoinModal.hidden = true;
+    if (!state.detailOpen && !state.dlLimitOpen && !state.providersOpen && !pendingAddonState.open && !obState.open) {
+      document.body.classList.remove("modal-open");
+    }
+  }
+
+  async function submitPartyJoin() {
+    const codeInput = document.getElementById("party-join-code");
+    const nameInput = document.getElementById("party-join-name");
+    const errEl = document.getElementById("party-join-error");
+    const code = window.RTVC_WATCH_PARTY?.normalizeCode?.(codeInput?.value || "") || "";
+    const name = String(nameInput?.value || "").trim() || window.RTVC_WATCH_PARTY?.getSavedName?.() || "Invitado";
+    if (errEl) { errEl.textContent = ""; errEl.hidden = true; }
+    if (!code || code.length < 4) {
+      if (errEl) { errEl.textContent = "Ingresa un código válido de sala."; errEl.hidden = false; }
+      return;
+    }
+    window.RTVC_WATCH_PARTY?.setSavedName?.(name);
+    try {
+      if (window.RTVC_WEB?.joinWatchParty) {
+        closePartyJoinModal();
+        await window.RTVC_WEB.joinWatchParty(code, name);
+        return;
+      }
+      const info = await window.RTVC_WATCH_PARTY.inspectRoom(code);
+      const rem = info?.state?.media;
+      if (!rem) {
+        if (errEl) {
+          errEl.textContent = "La sala existe, pero el anfitrión aún no ha iniciado un título.";
+          errEl.hidden = false;
+        }
+        return;
+      }
+      const targetPos = window.RTVC_WATCH_PARTY.computeTargetPositionMs(info.state);
+      closePartyJoinModal();
+      callNativePlayer({
+        itemId: rem.itemId || "party",
+        title: rem.title || "Open RTV Colombia",
+        subtitle: rem.subtitle || "",
+        artworkUrl: rem.artworkUrl || "",
+        mediaType: rem.mediaType || "video",
+        isLive: Boolean(rem.isLive),
+        streamUrl: rem.streamUrl || "",
+        assetId: rem.assetId || "",
+        videoNodeId: rem.videoNodeId || "",
+        baseUrlHls: rem.baseUrlHls || API.getBaseUrlHls(),
+        cmsBaseUrl: rem.cmsBaseUrl || "",
+        episodeId: rem.episodeId || "",
+        resumePositionMs: targetPos,
+        watchParty: {
+          mode: "join",
+          code,
+          name,
+          serverUrl: window.RTVC_WATCH_PARTY.getServerUrl()
+        }
+      });
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || "No se pudo conectar a la sala.";
+        errEl.hidden = false;
+      }
     }
   }
 
@@ -2500,6 +2677,7 @@
           <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="Mi Lista">
             ${inList ? ICONS.check : ICONS.plus}
           </button>
+          <button class="btn btn-ghost btn-icon" data-action="detail-party" aria-label="Ver con amigos" title="Ver con amigos">${ICONS.friends}</button>
           ${!state.kidsMode && window.RTVC_WEB?.canDiscuss(detail.id) ? `<button class="btn btn-ghost btn-icon" data-action="detail-comments" aria-label="Comentarios" title="Comentarios">${ICONS.comment}</button>` : ""}
           <button class="btn btn-ghost btn-icon" data-action="share-title" aria-label="Compartir" title="Compartir">
             ${ICONS.share}
@@ -2971,6 +3149,7 @@
     if (!btn) {
       if (e.target === addonInstallModal) closeAddonConfirmModal();
       else if (e.target === providersModal) closeProvidersModal();
+      else if (e.target === partyJoinModal) closePartyJoinModal();
       else if (e.target === dlLimitModal) closeDownloadLimitModal();
       else if (e.target === detailModal) closeDetail();
       return;
@@ -3071,6 +3250,12 @@
       playLiveChannel(state.liveChannels[Number(btn.dataset.idx)]);
     } else if (action === "detail-play") {
       playFromDetail(state.detailData);
+    } else if (action === "detail-party") {
+      startWatchPartyFromDetail(state.detailData);
+    } else if (action === "open-party-modal") {
+      openPartyJoinModal();
+    } else if (action === "party-join-submit") {
+      submitPartyJoin();
     } else if (action === "detail-comments") {
       if (state.detailData && !state.kidsMode) window.RTVC_WEB?.openTitleComments(state.detailData);
     } else if (action === "detail-trailer") {
@@ -3330,6 +3515,7 @@
   detailClose.addEventListener("click", closeDetail);
   if (dlLimitClose) dlLimitClose.addEventListener("click", closeDownloadLimitModal);
   if (providersClose) providersClose.addEventListener("click", closeProvidersModal);
+  if (partyJoinClose) partyJoinClose.addEventListener("click", closePartyJoinModal);
   if (addonInstallClose) addonInstallClose.addEventListener("click", closeAddonConfirmModal);
 
   // ====== STREMIO-STYLE ADDON INSTALL CONFIRMATION ======
@@ -3741,6 +3927,10 @@
         closeAddonConfirmModal();
         return true;
       }
+      if (state.partyJoinOpen) {
+        closePartyJoinModal();
+        return true;
+      }
       if (state.providersOpen) {
         closeProvidersModal();
         return true;
@@ -3815,6 +4005,10 @@
     },
     onPlaybackResult,
     onAddonDeepLink: handleAddonDeepLink,
+    onPartyDeepLink(code) {
+      const clean = window.RTVC_WATCH_PARTY?.normalizeCode?.(code) || "";
+      if (clean) openPartyJoinModal(clean);
+    },
     onDownloadsChanged: applyDownloadsSnapshot,
     onConnectivityChanged(online) {
       applyOfflineUiState(Boolean(online), { notify: true });

@@ -41,7 +41,7 @@ async function bundle(file, source, format = "iife") {
 
 const from = (file) => readFile(join(root, file));
 const critical = [
-  core + "/api.js", "./community.js", "./device.js", "./player.js",
+  core + "/api.js", core + "/watch-party.js", "./community.js", "./device.js", "./player.js",
   "./catalog.js", "./offline-client.js", "./assistant-launch.js", mobile + "/app.js", "./navigation.js", "./pwa.js", "./notifications.js"
 ];
 const imports = (paths) => paths.map((path) => "import " + JSON.stringify(path) + ";").join("\n");
@@ -57,6 +57,7 @@ async function bundleServer(input, output) {
 await Promise.all([
   bundleServer("mcp-server.mjs", "mcp-runtime.mjs"),
   bundleServer("notifications-server.mjs", "notifications-runtime.mjs"),
+  bundleServer("watch-party-server.mjs", "watch-party-runtime.mjs"),
   bundle("app.js", imports(critical)),
   bundle("service-worker.js", 'import "./service-worker.js";'),
   bundle("styles.css", [mobile + "/styles.css", "./web.css"].map((file) => '@import "' + file + '";').join("\n")),

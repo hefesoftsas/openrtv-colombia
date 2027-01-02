@@ -4,7 +4,7 @@ COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY web/*.js web/*.mjs web/*.css web/manifest.webmanifest ./
 COPY web/icons/ ./icons/
-COPY core/src/main/assets/www/api.js /src/core/src/main/assets/www/api.js
+COPY core/src/main/assets/www/api.js core/src/main/assets/www/watch-party.js /src/core/src/main/assets/www/
 COPY core/src/main/assets/www/assets/openrtv-icon.svg /src/core/src/main/assets/www/assets/openrtv-icon.svg
 COPY mobile/src/main/assets/www/app.js mobile/src/main/assets/www/index.html mobile/src/main/assets/www/styles.css /src/mobile/src/main/assets/www/
 RUN bun run build

@@ -19,7 +19,12 @@
     episodes: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 3h10m-7 8 5 2.5-5 2.5z"/>',
     options: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/>',
-    cast: '<path d="M3 8V5h18v14h-6M3 12a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3m-3 0h.01"/>'
+    cast: '<path d="M3 8V5h18v14h-6M3 12a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3m-3 0h.01"/>',
+    friends: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>',
+    micOff: '<path d="m2 2 20 20M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6M17 16.95A7 7 0 0 1 5 12m14 0a7 7 0 0 1-.11 1.23M12 19v3M8 22h8"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]}</svg>`;
   const control = (button, name, label) => {
@@ -81,6 +86,7 @@
           <div class="web-loading" hidden><span class="web-spinner" aria-hidden="true"></span>
             <span role="status"></span><button type="button" class="web-primary" data-retry hidden>Reintentar</button>
           </div>
+          <div class="web-party-toast" role="status" aria-live="polite" hidden></div>
         </div>
         <section class="web-up-next" aria-labelledby="web-next-heading" hidden>
           <div class="web-next-artwork" hidden></div>
@@ -96,6 +102,7 @@
           </div>
         </section>
         <div class="web-watch-info" role="group" aria-label="Acciones del video">
+          <button type="button" class="web-action" data-party aria-expanded="false" aria-controls="web-party-panel">${icon("friends")} Ver con amigos</button>
           <button type="button" class="web-action" data-comments aria-expanded="false" aria-controls="web-discussion">${icon("discussion")} Comentarios</button>
           <button type="button" class="web-action" data-episode-menu aria-expanded="false" aria-controls="web-episodes" hidden>${icon("episodes")} Capítulos</button>
           <details class="web-extra-tools">
@@ -106,6 +113,7 @@
             </div>
           </details>
         </div>
+        <section id="web-party-panel" class="web-party-panel" aria-label="Ver con amigos" hidden></section>
         <p class="web-device-status" role="status"></p>
         <section id="web-episodes" class="web-episodes" aria-labelledby="web-episodes-title" hidden>
           <div class="web-panel-header">
@@ -138,6 +146,9 @@
   const stageLabel = status.querySelector("[role=status]");
   const retry = find("[data-retry]");
   const goBack = find("[data-close]");
+  const partyBtn = find("[data-party]");
+  const partyPanel = find("#web-party-panel");
+  const partyToast = find(".web-party-toast");
   const comments = find("[data-comments]");
   const episodes = find("#web-episodes");
   const episodeMenu = find("[data-episode-menu]");
@@ -194,6 +205,322 @@
   let seasons = [];
   let scrubbing = false;
   let sound = { muted: false, volume: 1 };
+  let partyToastTimer = null;
+  let partyPendingSeekMs = null;
+  let partyStartPaused = false;
+  const partyApi = window.RTVC_WATCH_PARTY;
+
+  const showPartyToast = (text) => {
+    if (!text) return;
+    clearTimeout(partyToastTimer);
+    partyToast.textContent = text;
+    partyToast.hidden = false;
+    partyToastTimer = setTimeout(() => { partyToast.hidden = true; }, 3200);
+  };
+
+  const buildPartyMedia = () => {
+    if (!content) return null;
+    const item = current();
+    return {
+      itemId: String(content.itemId || ""),
+      title: content.title || "Open RTV Colombia",
+      subtitle: item.subtitle || content.subtitle || "",
+      streamUrl: item.streamUrl || "",
+      assetId: item.assetId || "",
+      videoNodeId: item.videoNodeId || "",
+      baseUrlHls: content.baseUrlHls || api.getBaseUrlHls(),
+      cmsBaseUrl: content.cmsBaseUrl || api.getActiveCmsBaseUrl?.() || "",
+      mediaType: content.mediaType || (content.isLive ? "live" : "video"),
+      isLive: Boolean(content.isLive),
+      artworkUrl: api.safeMediaUrl(item.artworkUrl || content.artworkUrl),
+      episodeId: String(item.episodeId || ""),
+      episodeTitle: item.episodeTitle || "",
+      seasonTitle: item.seasonTitle || "",
+      playlistIndex: Number(index) || 0,
+      duration: item.duration || content.duration || ""
+    };
+  };
+
+  const samePartyMedia = (remoteMedia) => {
+    if (!remoteMedia || !content) return true;
+    const item = current();
+    const curItem = String(content.itemId || "");
+    const remItem = String(remoteMedia.itemId || "");
+    if (curItem && remItem && curItem !== remItem) return false;
+    const curEp = String(item.episodeId || "");
+    const remEp = String(remoteMedia.episodeId || "");
+    if (curEp !== remEp) return false;
+    const curStream = String(item.streamUrl || "");
+    const remStream = String(remoteMedia.streamUrl || "");
+    if (curStream && remStream && curStream !== remStream) return false;
+    return true;
+  };
+
+  const applyRemotePartySync = (state, targetPosMs) => {
+    if (!state) return;
+    if (state.media && !samePartyMedia(state.media)) {
+      const rem = state.media;
+      const matchIdx = content?.playlist?.findIndex((ep) =>
+        (rem.episodeId && String(ep.episodeId) === String(rem.episodeId)) ||
+        (rem.videoNodeId && String(ep.videoNodeId) === String(rem.videoNodeId))
+      );
+      if (content && String(content.itemId) === String(rem.itemId) && matchIdx >= 0) {
+        index = matchIdx;
+        partyPendingSeekMs = targetPosMs;
+        partyStartPaused = !state.playing;
+        load(targetPosMs, !state.playing);
+        return;
+      }
+      const nextPayload = {
+        itemId: rem.itemId || "party",
+        title: rem.title || "Open RTV Colombia",
+        subtitle: rem.subtitle || "",
+        artworkUrl: rem.artworkUrl || "",
+        mediaType: rem.mediaType || "video",
+        isLive: Boolean(rem.isLive),
+        streamUrl: rem.streamUrl || "",
+        assetId: rem.assetId || "",
+        videoNodeId: rem.videoNodeId || "",
+        baseUrlHls: rem.baseUrlHls || api.getBaseUrlHls(),
+        cmsBaseUrl: rem.cmsBaseUrl || "",
+        episodeId: rem.episodeId || "",
+        resumePositionMs: targetPosMs,
+        startPaused: !state.playing
+      };
+      trailerReturn = null;
+      content = nextPayload;
+      index = 0;
+      screen.hidden = false;
+      dialog.classList.remove("discussion-only");
+      dialog.setAttribute("aria-labelledby", "web-watch-title");
+      load(targetPosMs, !state.playing);
+      return;
+    }
+    if (!media || media.readyState === 0) {
+      partyPendingSeekMs = targetPosMs;
+      partyStartPaused = !state.playing;
+      return;
+    }
+    if (!content?.isLive && Number.isFinite(targetPosMs) && Number.isFinite(media.duration)) {
+      const drift = Math.abs(media.currentTime * 1000 - targetPosMs);
+      if (drift > 1800) {
+        media.currentTime = Math.max(0, Math.min(media.duration, targetPosMs / 1000));
+        updateTimeline();
+      }
+    }
+    if (state.playing && media.paused) {
+      media.play().catch(() => {});
+    } else if (!state.playing && !media.paused) {
+      media.pause();
+    }
+  };
+
+  const partySession = partyApi ? partyApi.createSession({
+    onStateChange: (snapshot) => renderPartyPanel(snapshot),
+    onRemoteSync: applyRemotePartySync,
+    onNotice: (text) => showPartyToast(text),
+    onError: (msg) => showPartyToast(msg),
+    getPlaybackState: () => {
+      if (!content || !media) return null;
+      return {
+        playing: !media.paused && !media.ended,
+        positionMs: clock(media.currentTime),
+        playbackRate: media.playbackRate || 1,
+        media: buildPartyMedia()
+      };
+    }
+  }) : null;
+
+  const clientIconLabel = (client) => client === "tv" ? "TV" : client === "mobile" ? "Móvil" : client === "desktop" ? "PC" : "Web";
+
+  function renderPartyPanel(snap = partySession?.getSnapshot()) {
+    if (!partyPanel || !partyBtn) return;
+    const isActive = Boolean(snap?.active);
+    partyBtn.classList.toggle("is-party-active", isActive);
+    partyBtn.innerHTML = isActive
+      ? `${icon("friends")} <span>Sala ${snap.code} · ${snap.peers.length}</span>`
+      : `${icon("friends")} Ver con amigos`;
+
+    if (partyPanel.hidden) return;
+    if (!partySession) {
+      partyPanel.innerHTML = `<p class="web-party-empty">Watch Party no disponible en este navegador.</p>`;
+      return;
+    }
+
+    if (!isActive) {
+      const savedName = partyApi.getSavedName();
+      partyPanel.innerHTML = "";
+      const wrap = document.createElement("div");
+      wrap.className = "web-party-setup";
+      wrap.innerHTML = `
+        <div class="web-party-head">
+          <div>
+            <strong>Ver con amigos</strong>
+            <small>Sincroniza la reproducción y habla por voz (WebRTC).</small>
+          </div>
+          <button type="button" class="web-quiet" data-party-close>Cerrar</button>
+        </div>
+        <div class="web-party-form">
+          <label class="web-party-field">
+            <span>Tu nombre</span>
+            <input type="text" data-party-name maxlength="28" placeholder="Invitado" autocomplete="off">
+          </label>
+          <button type="button" class="web-primary" data-party-create>Crear sala</button>
+        </div>
+        <div class="web-party-divider">o únete con un código</div>
+        <div class="web-party-form">
+          <label class="web-party-field">
+            <span>Código de sala</span>
+            <input type="text" data-party-code maxlength="10" placeholder="K7M9P2" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" class="web-quiet" data-party-join>Unirse</button>
+        </div>
+        <p class="web-party-error" data-party-error hidden></p>
+      `;
+      const nameInput = wrap.querySelector("[data-party-name]");
+      const codeInput = wrap.querySelector("[data-party-code]");
+      const errBox = wrap.querySelector("[data-party-error]");
+      nameInput.value = savedName;
+      const showErr = (msg) => {
+        errBox.textContent = msg;
+        errBox.hidden = !msg;
+      };
+      wrap.querySelector("[data-party-close]").onclick = () => togglePartyPanel(false);
+      wrap.querySelector("[data-party-create]").onclick = async () => {
+        showErr("");
+        try {
+          await partySession.createRoom({
+            name: nameInput.value,
+            media: buildPartyMedia(),
+            playing: Boolean(media && !media.paused && !media.ended),
+            positionMs: clock(media?.currentTime)
+          });
+        } catch (err) {
+          showErr(err?.message || "No se pudo crear la sala.");
+        }
+      };
+      wrap.querySelector("[data-party-join]").onclick = async () => {
+        showErr("");
+        try {
+          await partySession.joinRoom({
+            code: codeInput.value,
+            name: nameInput.value
+          });
+        } catch (err) {
+          showErr(err?.message || "No se pudo unir a la sala.");
+        }
+      };
+      codeInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          wrap.querySelector("[data-party-join]").click();
+        }
+      });
+      partyPanel.replaceChildren(wrap);
+      return;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "web-party-active";
+    const head = document.createElement("div");
+    head.className = "web-party-head";
+    const titleBox = document.createElement("div");
+    const codeStrong = document.createElement("strong");
+    codeStrong.className = "web-party-code";
+    codeStrong.textContent = `SALA · ${snap.code}`;
+    const sub = document.createElement("small");
+    sub.textContent = `${snap.peers.length} ${snap.peers.length === 1 ? "persona" : "personas"} · Voz WebRTC`;
+    titleBox.append(codeStrong, sub);
+
+    const headBtns = document.createElement("div");
+    headBtns.className = "web-party-head-btns";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "web-quiet";
+    copyBtn.innerHTML = `${icon("copy")} Copiar enlace`;
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(snap.roomUrl);
+        showPartyToast("Enlace de sala copiado");
+      } catch {
+        showPartyToast("Código: " + snap.code);
+      }
+    };
+    const hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.className = "web-quiet";
+    hideBtn.textContent = "Ocultar";
+    hideBtn.onclick = () => togglePartyPanel(false);
+    headBtns.append(copyBtn, hideBtn);
+    head.append(titleBox, headBtns);
+
+    const peersList = document.createElement("ul");
+    peersList.className = "web-party-peers";
+    snap.peers.forEach((peer) => {
+      const li = document.createElement("li");
+      li.className = "web-party-peer" + (peer.speaking ? " is-speaking" : "");
+      const avatar = document.createElement("span");
+      avatar.className = "web-party-avatar";
+      avatar.textContent = (peer.name || "?").charAt(0).toUpperCase();
+      const info = document.createElement("span");
+      info.className = "web-party-peer-info";
+      const nm = document.createElement("strong");
+      nm.textContent = peer.name + (peer.peerId === snap.peerId ? " (Tú)" : "");
+      const meta = document.createElement("small");
+      meta.textContent = [clientIconLabel(peer.client), peer.isHost ? "Anfitrión" : "", peer.speaking ? "Hablando…" : (peer.muted ? "Silenciado" : "Mic activo")]
+        .filter(Boolean).join(" · ");
+      info.append(nm, meta);
+      li.append(avatar, info);
+      peersList.append(li);
+    });
+
+    const controlsBar = document.createElement("div");
+    controlsBar.className = "web-party-controls";
+    const micBtn = document.createElement("button");
+    micBtn.type = "button";
+    micBtn.className = snap.micEnabled ? "web-primary" : "web-quiet";
+    micBtn.innerHTML = `${icon(snap.micEnabled ? "mic" : "micOff")} ${snap.micEnabled ? "Silenciar mic" : "Activar mic"}`;
+    micBtn.onclick = () => { partySession.toggleMic(); };
+
+    const deafBtn = document.createElement("button");
+    deafBtn.type = "button";
+    deafBtn.className = "web-quiet";
+    deafBtn.setAttribute("aria-pressed", String(Boolean(snap.deafened)));
+    deafBtn.innerHTML = `${icon(snap.deafened ? "mute" : "sound")} ${snap.deafened ? "Escuchar voces" : "Silenciar voces"}`;
+    deafBtn.onclick = () => { partySession.setDeafened(!snap.deafened); };
+
+    const leaveBtn = document.createElement("button");
+    leaveBtn.type = "button";
+    leaveBtn.className = "web-quiet web-party-leave";
+    leaveBtn.innerHTML = `${icon("leave")} Salir de sala`;
+    leaveBtn.onclick = () => {
+      partySession.leave();
+      showPartyToast("Saliste de la sala");
+    };
+    controlsBar.append(micBtn, deafBtn, leaveBtn);
+
+    wrap.append(head, peersList, controlsBar);
+    partyPanel.replaceChildren(wrap);
+  }
+
+  function togglePartyPanel(forceState) {
+    const open = typeof forceState === "boolean" ? forceState : partyPanel.hidden;
+    partyPanel.hidden = !open;
+    partyBtn.setAttribute("aria-expanded", String(open));
+    if (open) renderPartyPanel();
+  }
+
+  const sendPartySync = (action, extra = {}) => {
+    if (!partySession?.isActive() || !content) return;
+    partySession.sendSync({
+      action,
+      playing: typeof extra.playing === "boolean" ? extra.playing : Boolean(media && !media.paused && !media.ended),
+      positionMs: typeof extra.positionMs === "number" ? extra.positionMs : clock(media?.currentTime),
+      playbackRate: media?.playbackRate || 1,
+      media: extra.media || buildPartyMedia(),
+      force: Boolean(extra.force)
+    });
+  };
 
   const current = () => content.playlist?.[index] || content;
   const clock = (value) => Number.isFinite(value) ? Math.floor(value * 1000) : 0;
@@ -351,9 +678,11 @@
   function seekBy(seconds) {
     if (!canSeek()) return;
     cancelNext();
-    media.currentTime = Math.max(0, Math.min(media.duration, media.currentTime + seconds));
+    const targetSec = Math.max(0, Math.min(media.duration, media.currentTime + seconds));
+    media.currentTime = targetSec;
     updateTimeline();
     showControls();
+    sendPartySync("seek", { positionMs: Math.floor(targetSec * 1000) });
   }
 
   function offerNext() {
@@ -610,15 +939,20 @@
     waitForVideo(request);
     target.addEventListener("loadedmetadata", () => {
       if (!active()) return;
-      if (!content.isLive && positionMs > 0) {
-        const resume = positionMs / 1000;
+      const effectivePos = partyPendingSeekMs !== null ? partyPendingSeekMs : positionMs;
+      const effectivePaused = partyPendingSeekMs !== null ? partyStartPaused : startPaused;
+      partyPendingSeekMs = null;
+      partyStartPaused = false;
+      if (!content.isLive && effectivePos > 0) {
+        const resume = effectivePos / 1000;
         target.currentTime = Number.isFinite(target.duration) ? Math.min(resume, Math.max(0, target.duration - 1)) : resume;
       }
       updateCaptions(target);
       updateTimeline();
       controls.hidden = false;
       heading.hidden = target.tagName !== "VIDEO";
-      if (startPaused) {
+      if (effectivePaused) {
+        target.pause();
         message("");
       }
       seekButtons.forEach((button) => { button.hidden = content.isLive || !Number.isFinite(target.duration); });
@@ -709,9 +1043,10 @@
     index = number;
     viewInFlight = false;
     load();
+    sendPartySync("media", { playing: true, positionMs: 0, force: true });
   }
   function playMedia(json) {
-    const payload = JSON.parse(json);
+    const payload = typeof json === "string" ? JSON.parse(json) : json;
     report();
     trailerReturn = null;
     content = payload;
@@ -726,12 +1061,32 @@
     screen.hidden = false;
     closeComments();
     goBack.focus();
-    load(payload.resumePositionMs);
+    load(payload.resumePositionMs, Boolean(payload.startPaused));
+    if (payload.watchParty && partySession) {
+      const wp = payload.watchParty;
+      togglePartyPanel(true);
+      const startTask = wp.mode === "join" && wp.code
+        ? partySession.joinRoom({ code: wp.code, name: wp.name, serverUrl: wp.serverUrl })
+        : partySession.createRoom({
+            name: wp.name,
+            media: buildPartyMedia(),
+            playing: !payload.startPaused,
+            positionMs: Number(payload.resumePositionMs) || 0,
+            serverUrl: wp.serverUrl
+          });
+      startTask.catch((err) => showPartyToast(err?.message || "No se pudo abrir la sala."));
+    } else if (partySession?.isActive()) {
+      sendPartySync("media", { playing: !payload.startPaused, positionMs: Number(payload.resumePositionMs) || 0, force: true });
+    }
   }
 
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     report();
+    if (partySession?.isActive()) partySession.leave();
+    partyPanel.hidden = true;
+    partyBtn.setAttribute("aria-expanded", "false");
+    partyToast.hidden = true;
     generation++;
     release();
     content = null;
@@ -787,8 +1142,13 @@
   });
   function togglePlayback() {
     if (!media || togglePlay.disabled) return;
-    if (media.paused) media.play().catch(() => showDeviceStatus("No se pudo reanudar la reproducción."));
-    else media.pause();
+    if (media.paused) {
+      media.play().catch(() => showDeviceStatus("No se pudo reanudar la reproducción."));
+      sendPartySync("play", { playing: true });
+    } else {
+      media.pause();
+      sendPartySync("pause", { playing: false });
+    }
   }
   togglePlay.onclick = togglePlayback;
   mute.onclick = () => { if (media) media.muted = !media.muted; };
@@ -809,9 +1169,11 @@
   timeline.addEventListener("change", () => {
     if (!canSeek()) return;
     cancelNext();
-    media.currentTime = Number(timeline.value);
+    const targetSec = Number(timeline.value);
+    media.currentTime = targetSec;
     updateTimeline();
     showControls();
+    sendPartySync("seek", { positionMs: Math.floor(targetSec * 1000) });
   });
   stage.addEventListener("pointermove", showControls, { passive: true });
   stage.addEventListener("focusin", showControls);
@@ -864,8 +1226,10 @@
     media.currentTime = 0;
     report();
     media.play().catch(() => {});
+    sendPartySync("seek", { playing: true, positionMs: 0 });
   };
   next.onclick = () => changeEpisode(index + 1);
+  partyBtn.onclick = () => togglePartyPanel();
   episodeMenu.onclick = () => episodes.hidden ? openEpisodes() : closeEpisodes();
   find("[data-episode-close]").onclick = () => closeEpisodes();
   pauseEpisodes.onclick = async () => {
@@ -898,10 +1262,65 @@
     load();
   };
 
+  async function startWatchParty(payload, name) {
+    const obj = typeof payload === "string" ? JSON.parse(payload) : { ...payload };
+    obj.watchParty = { mode: "create", name: name || partyApi?.getSavedName() || "Invitado" };
+    playMedia(obj);
+  }
+
+  async function joinWatchParty(rawCode, name) {
+    if (!partyApi) {
+      window.RTVC_MOBILE?.onVoiceStatus("Watch Party no está disponible.");
+      return;
+    }
+    const cleanCode = partyApi.normalizeCode(rawCode);
+    if (!cleanCode || cleanCode.length < 4) {
+      throw new Error("Ingresa un código de sala válido.");
+    }
+    const info = await partyApi.inspectRoom(cleanCode);
+    const rem = info?.state?.media;
+    const targetPos = partyApi.computeTargetPositionMs(info?.state);
+    const basePayload = rem ? {
+      itemId: rem.itemId || "party",
+      title: rem.title || "Open RTV Colombia",
+      subtitle: rem.subtitle || "",
+      artworkUrl: rem.artworkUrl || "",
+      mediaType: rem.mediaType || "video",
+      isLive: Boolean(rem.isLive),
+      streamUrl: rem.streamUrl || "",
+      assetId: rem.assetId || "",
+      videoNodeId: rem.videoNodeId || "",
+      baseUrlHls: rem.baseUrlHls || api.getBaseUrlHls(),
+      cmsBaseUrl: rem.cmsBaseUrl || "",
+      episodeId: rem.episodeId || "",
+      resumePositionMs: targetPos,
+      startPaused: !info?.state?.playing,
+      watchParty: { mode: "join", code: cleanCode, name: name || partyApi.getSavedName() }
+    } : {
+      itemId: "party-lobby",
+      title: `Sala ${cleanCode}`,
+      subtitle: "Esperando título del anfitrión…",
+      mediaType: "video",
+      isLive: false,
+      streamUrl: "",
+      assetId: "",
+      resumePositionMs: 0,
+      startPaused: true,
+      watchParty: { mode: "join", code: cleanCode, name: name || partyApi.getSavedName() }
+    };
+    playMedia(basePayload);
+  }
+
   window.RTVC_WEB = {
     ...community,
     playMedia,
     openTitleComments,
+    startWatchParty,
+    joinWatchParty,
+    getPartyDebugInfo: () => ({
+      snapshot: partySession?.getSnapshot() || null,
+      peers: partySession?.getPeerDebugInfo() || []
+    }),
     async shareTitle(title, text, id) {
       const url = new URL(basePath, location.href);
       if (/^[1-9][0-9]{0,8}$/.test(id)) {
@@ -922,5 +1341,13 @@
   window.addEventListener("DOMContentLoaded", () => {
     const id = location.pathname.match(/^\/titulo\/([1-9][0-9]{0,8})$/)?.[1] || new URLSearchParams(location.search).get("titulo");
     if (id && !window.RTVC_WEB_CONFIG.offline) window.RTVC_MOBILE?.openTitle(id);
+    const roomCode = location.pathname.match(/^\/sala\/([A-Za-z0-9]{4,10})\/?$/i)?.[1] || new URLSearchParams(location.search).get("sala");
+    if (roomCode) {
+      setTimeout(() => {
+        joinWatchParty(roomCode).catch((err) => {
+          window.RTVC_MOBILE?.onVoiceStatus(err?.message || "Sala no encontrada o expirada.");
+        });
+      }, 250);
+    }
   });
 })();
