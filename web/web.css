@@ -1751,6 +1751,15 @@ body.kids-mode .hero-actions .btn-primary:hover { background: #F4973D; }
 }
 
 /* Quick Reactions + Composer */
+.web-party-typing {
+  padding: 2px 14px 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--web-accent);
+  flex-shrink: 0;
+  animation: web-party-pulse 1.5s ease-in-out infinite;
+}
+.web-party-typing[hidden] { display: none !important; }
 .web-party-reactions {
   display: flex;
   align-items: center;

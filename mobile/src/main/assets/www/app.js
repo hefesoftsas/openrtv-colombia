@@ -40,6 +40,8 @@
     myList: "rtvc_mylist_v1",
     progress: "rtvc_progress_v1",
     kids: "rtvc_kids_mode_v1",
+    heroRecent: "rtvc_mob_hero_recent_v1",
+    heroRecentKids: "rtvc_mob_hero_recent_kids_v1",
     recentSearches: "rtvc_recent_searches_v1",
     previewMuted: "rtvc_preview_muted_m1",
     reactions: "rtvc_reactions_v1",
@@ -141,6 +143,11 @@
     recentSearches: readJSON(STORAGE.recentSearches, []),
     previewMuted: Boolean(readJSON(STORAGE.previewMuted, true)),
     heroItems: [],
+    heroPool: [],
+    heroPoolCursor: 0,
+    heroBatchMode: null,
+    lastCatalogSig: "",
+    manualHeroPreview: false,
     heroIndex: 0,
     currentRows: [],
     liveChannels: [],
@@ -1331,6 +1338,7 @@
     const key = cardKey(card);
     if (automatic && (!heroVisible || reducePreviewMotion.matches || navigator.connection?.saveData || webPreviewsPlayed.has(key))) return;
     if (automatic) webPreviewsPlayed.add(key);
+    else state.manualHeroPreview = true;
     const label = button?.querySelector(".hero-action-label");
     const feedback = hero.querySelector(".web-preview-status");
     const directUrl = automatic && card.previewVideoUrl ? API.safeMediaUrl(card.previewVideoUrl) : "";
@@ -1341,6 +1349,9 @@
       canStart: () => !state.detailOpen && (!automatic || heroVisible),
       onState: (status) => {
         if (!video.isConnected) return;
+        if (status === "ended" || status === "unavailable" || status === "stopped") {
+          if (!automatic) state.manualHeroPreview = false;
+        }
         hero.classList.toggle("web-preview-playing", status === "playing");
         hero.classList.toggle("web-preview-has-audio", status === "playing" && Boolean(previewEngine.activeHasAudio));
         if (button && label) {
@@ -1355,6 +1366,110 @@
         if (feedback) feedback.textContent = status === "unavailable" && !automatic ? "El avance no está disponible." : "";
       }
     });
+  }
+
+  const HERO_BATCH_SIZE = 3;
+  const HERO_RECENT_MAX = 12;
+
+  function shuffleArray(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function heroCardId(card) {
+    return String(card?.id || card?.slug || card?.title || "").trim();
+  }
+
+  function readHeroRecent(kidsMode) {
+    const key = kidsMode ? STORAGE.heroRecentKids : STORAGE.heroRecent;
+    const raw = readJSON(key, []);
+    return Array.isArray(raw) ? raw.map(String) : [];
+  }
+
+  function recordHeroRecent(cards, kidsMode) {
+    const key = kidsMode ? STORAGE.heroRecentKids : STORAGE.heroRecent;
+    const prev = readHeroRecent(kidsMode);
+    const nextIds = cards.map(heroCardId).filter(Boolean);
+    const merged = [...nextIds, ...prev.filter((id) => !nextIds.includes(id))].slice(0, HERO_RECENT_MAX);
+    writeJSON(key, merged);
+  }
+
+  function buildHeroPool(home, kidsMode) {
+    const rawHero = Array.isArray(home?.hero) ? home.hero : [];
+    const rawRows = Array.isArray(home?.rows) ? home.rows : [];
+    const all = [...rawHero, ...rawRows.flatMap((r) => r.items || [])];
+    const seen = new Set();
+    const strict = [];
+    for (const c of all) {
+      if (!c) continue;
+      if (kidsMode && !c.isKids) continue;
+      if (c.mediaType === "audio" || c.isLive) continue;
+      if (!c.backdropUrl && !c.posterUrl) continue;
+      const id = heroCardId(c);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      strict.push(c);
+    }
+    const base = strict.length ? strict : rawHero.filter((c) => c && (!kidsMode || c.isKids));
+    const recentSet = new Set(readHeroRecent(kidsMode));
+    const fresh = shuffleArray(base.filter((c) => !recentSet.has(heroCardId(c))));
+    const seenBefore = shuffleArray(base.filter((c) => recentSet.has(heroCardId(c))));
+    return [...fresh, ...seenBefore];
+  }
+
+  function takeNextHeroBatch(batchSize = HERO_BATCH_SIZE) {
+    const pool = state.heroPool;
+    if (!pool.length) return [];
+    if (pool.length <= batchSize) {
+      recordHeroRecent(pool, state.kidsMode);
+      return pool.slice();
+    }
+    const prevIds = new Set(state.heroItems.map(heroCardId));
+    if (state.heroPoolCursor >= pool.length) {
+      const rest = shuffleArray(pool.filter((c) => !prevIds.has(heroCardId(c))));
+      const tail = shuffleArray(pool.filter((c) => prevIds.has(heroCardId(c))));
+      state.heroPool = [...rest, ...tail];
+      state.heroPoolCursor = 0;
+    }
+    let slice = state.heroPool.slice(state.heroPoolCursor, state.heroPoolCursor + batchSize);
+    state.heroPoolCursor += slice.length;
+    if (slice.length < batchSize) {
+      const pickedIds = new Set(slice.map(heroCardId));
+      const filler = shuffleArray(state.heroPool.filter((c) => !pickedIds.has(heroCardId(c)) && !prevIds.has(heroCardId(c))));
+      for (const item of filler) {
+        if (slice.length >= batchSize) break;
+        slice.push(item);
+      }
+      state.heroPoolCursor = state.heroPool.length;
+    }
+    slice.forEach((item) => webPreviewsPlayed.delete(cardKey(item)));
+    recordHeroRecent(slice, state.kidsMode);
+    return slice;
+  }
+
+  function advanceHero(dir = 1) {
+    if (!state.heroItems.length) return;
+    state.manualHeroPreview = false;
+    if (dir >= 0) {
+      if (state.heroIndex + 1 < state.heroItems.length) {
+        state.heroIndex++;
+      } else if (state.heroPool.length > state.heroItems.length) {
+        state.heroItems = takeNextHeroBatch(HERO_BATCH_SIZE);
+        state.heroIndex = 0;
+      } else {
+        state.heroIndex = 0;
+      }
+      renderHero({ animate: true, dir: 1 });
+    } else {
+      state.heroIndex = (state.heroIndex - 1 + state.heroItems.length) % state.heroItems.length;
+      renderHero({ animate: true, dir: -1 });
+    }
   }
 
   function renderHero(opts = {}) {
@@ -1456,11 +1571,10 @@
     }
     clearInterval(heroRotateTimer);
     const rotateMs = web ? 14000 : 16000;
-    if (state.heroItems.length > 1 && !reducePreviewMotion.matches) {
+    if ((state.heroItems.length > 1 || state.heroPool.length > state.heroItems.length) && !reducePreviewMotion.matches) {
       heroRotateTimer = setInterval(() => {
-        if (state.tab !== "inicio" || state.detailOpen || document.hidden || !heroVisible || heroHovered || heroEl.classList.contains("web-preview-playing")) return;
-        state.heroIndex = (state.heroIndex + 1) % state.heroItems.length;
-        renderHero({ animate: true, dir: 1 });
+        if (state.tab !== "inicio" || state.detailOpen || document.hidden || !heroVisible || heroHovered || state.manualHeroPreview) return;
+        advanceHero(1);
       }, rotateMs);
     }
   }
@@ -1540,10 +1654,9 @@
     heroEl.addEventListener("touchend", (e) => {
       const dx = e.changedTouches[0].clientX - startX;
       const dy = e.changedTouches[0].clientY - startY;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2 && state.heroItems.length > 1) {
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2 && (state.heroItems.length > 1 || state.heroPool.length > state.heroItems.length)) {
         const dir = dx < 0 ? 1 : -1;
-        state.heroIndex = (state.heroIndex + dir + state.heroItems.length) % state.heroItems.length;
-        renderHero({ animate: true, dir });
+        advanceHero(dir);
       } else if (dragging || Math.abs(lastDx) > 0) {
         resetDrag();
       }
@@ -1682,18 +1795,27 @@
     bindRowCarousels(container);
   }
 
-  function paintHome(home) {
+  function paintHome(home, opts = {}) {
     state.lastHomeData = home;
     const rawHero = (home.hero || []);
     const rawRows = (home.rows || []);
+    const modeKey = state.kidsMode ? "kids" : "main";
+    const needNewBatch = Boolean(opts.reshuffle) || !state.heroItems.length || state.heroBatchMode !== modeKey;
     if (state.kidsMode) {
-      state.heroItems = rawHero.filter((c) => c && c.isKids).slice(0, 6);
       state.currentRows = rawRows
         .map((r) => Object.assign({}, r, { items: (r.items || []).filter((c) => c && c.isKids) }))
         .filter((r) => r.items.length > 0);
     } else {
-      state.heroItems = rawHero.slice(0, 6);
       state.currentRows = rawRows;
+    }
+    if (needNewBatch) {
+      state.heroBatchMode = modeKey;
+      state.heroPool = buildHeroPool(home, state.kidsMode);
+      state.heroPoolCursor = 0;
+      state.heroItems = takeNextHeroBatch(HERO_BATCH_SIZE);
+      state.heroIndex = 0;
+    } else if (!state.heroPool.length) {
+      state.heroPool = buildHeroPool(home, state.kidsMode);
     }
     if (!state.heroItems.length || state.heroIndex >= state.heroItems.length) {
       state.heroIndex = 0;
@@ -1899,7 +2021,7 @@
       appContent.innerHTML = skeletonHTML();
     }
     try {
-      const prevSig = `${state.heroItems.map((h) => h.id).join(",")}|${state.currentRows.map((r) => `${r.id}:${r.items.length}`).join(",")}`;
+      const prevSig = state.lastCatalogSig;
       const home = state.kidsMode && API.getKidsHome
         ? await API.getKidsHome(Boolean(force))
         : await API.getHome(Boolean(force));
@@ -1910,20 +2032,21 @@
         openOnboarding(1);
         return;
       }
+      const nextSig = `${state.kidsMode ? "k" : "m"}|${(home.hero || []).map(heroCardId).join(",")}|${(home.rows || []).map((r) => `${r.id}:${(r.items || []).length}`).join(",")}`;
+      state.lastCatalogSig = nextSig;
       if (state.homeSectionView) {
         state.lastHomeData = home;
-        state.heroItems = state.kidsMode
-          ? (home.hero || []).filter((c) => c && c.isKids).slice(0, 6)
-          : (home.hero || []).slice(0, 6);
+        state.heroPool = buildHeroPool(home, state.kidsMode);
         state.currentRows = state.kidsMode
           ? (home.rows || []).map((r) => Object.assign({}, r, { items: (r.items || []).filter((c) => c && c.isKids) })).filter((r) => r.items.length > 0)
           : (home.rows || []);
         renderHomeSectionView();
         return;
       }
-      const nextSig = `${(home.hero || []).slice(0, 6).map((h) => h.id).join(",")}|${(home.rows || []).map((r) => `${r.id}:${r.items.length}`).join(",")}`;
       if (!paintedFromCache || force || prevSig !== nextSig) {
-        paintHome(home);
+        paintHome(home, { reshuffle: Boolean(force) && !paintedFromCache });
+      } else {
+        state.heroPool = buildHeroPool(home, state.kidsMode);
       }
     } catch (e) {
       if (!paintedFromCache && !state.homeSectionView) {
@@ -3304,10 +3427,8 @@
       if (previewEngine.videoEl === hero?.querySelector(".hero-video")) previewEngine.stop();
       else if (card && hero) playHeroPreview(hero, card);
     } else if (action === "hero-prev" || action === "hero-next") {
-      if (state.heroItems.length > 1) {
-        const dir = action === "hero-next" ? 1 : -1;
-        state.heroIndex = (state.heroIndex + dir + state.heroItems.length) % state.heroItems.length;
-        renderHero({ animate: true, dir });
+      if (state.heroItems.length > 1 || state.heroPool.length > state.heroItems.length) {
+        advanceHero(action === "hero-next" ? 1 : -1);
       }
     } else if (action === "row-scroll") {
       const track = btn.closest(".row-carousel")?.querySelector(".row-track");

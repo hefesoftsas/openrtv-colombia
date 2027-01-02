@@ -251,9 +251,12 @@
     const item = current();
     const curItem = String(content.itemId || "");
     const remItem = String(remoteMedia.itemId || "");
-    if (curItem && remItem && curItem !== remItem) return false;
     const curEp = String(item.episodeId || "");
     const remEp = String(remoteMedia.episodeId || "");
+    if (curItem && remItem) {
+      if (curItem !== remItem) return false;
+      return curEp === remEp;
+    }
     if (curEp !== remEp) return false;
     const curStream = String(item.streamUrl || "");
     const remStream = String(remoteMedia.streamUrl || "");
@@ -308,7 +311,7 @@
     }
     if (!content?.isLive && Number.isFinite(targetPosMs) && Number.isFinite(media.duration)) {
       const drift = Math.abs(media.currentTime * 1000 - targetPosMs);
-      if (drift > 1800) {
+      if (drift > 1000) {
         media.currentTime = Math.max(0, Math.min(media.duration, targetPosMs / 1000));
         updateTimeline();
       }
@@ -579,6 +582,7 @@
             <button type="button" class="web-party-share-pill large" data-party-empty-share>${icon("share")}<span>Invitar amigos</span></button>
           </div>
         </div>
+        <div class="web-party-typing" data-party-typing hidden></div>
         <div class="web-party-reactions" role="group" aria-label="Reacciones rápidas">
           ${PARTY_REACTIONS.map((e) => `<button type="button" class="web-party-react-btn" data-party-react="${e}" aria-label="Reaccionar ${e}">${e}</button>`).join("")}
         </div>
@@ -619,8 +623,24 @@
     });
     const form = partyPanel.querySelector("[data-party-form]");
     const chatInput = partyPanel.querySelector("[data-party-chat-input]");
+    let typingStopTimer = null;
+    chatInput.addEventListener("input", () => {
+      if (chatInput.value.trim()) {
+        partySession.sendTyping(true);
+        clearTimeout(typingStopTimer);
+        typingStopTimer = setTimeout(() => partySession.sendTyping(false), 2500);
+      } else {
+        clearTimeout(typingStopTimer);
+        partySession.sendTyping(false);
+      }
+    });
+    chatInput.addEventListener("blur", () => {
+      clearTimeout(typingStopTimer);
+      partySession.sendTyping(false);
+    });
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
+      clearTimeout(typingStopTimer);
       const text = chatInput.value.trim();
       if (!text) return;
       chatInput.value = "";
@@ -675,6 +695,24 @@
       deafBtn.setAttribute("aria-pressed", String(Boolean(snap.deafened)));
       deafBtn.title = snap.deafened ? "Escuchar voces" : "Silenciar voces";
       deafBtn.innerHTML = icon(snap.deafened ? "mute" : "sound");
+    }
+
+    const typingEl = partyPanel.querySelector("[data-party-typing]");
+    if (typingEl) {
+      const names = Array.isArray(snap.typingPeers) ? snap.typingPeers.filter(Boolean) : [];
+      if (!names.length) {
+        typingEl.hidden = true;
+        typingEl.textContent = "";
+      } else if (names.length === 1) {
+        typingEl.textContent = `${names[0]} está escribiendo…`;
+        typingEl.hidden = false;
+      } else if (names.length === 2) {
+        typingEl.textContent = `${names[0]} y ${names[1]} están escribiendo…`;
+        typingEl.hidden = false;
+      } else {
+        typingEl.textContent = `${names[0]} y ${names.length - 1} más están escribiendo…`;
+        typingEl.hidden = false;
+      }
     }
   }
 
@@ -1205,7 +1243,17 @@
     const play = () => {
       if (startPaused) return;
       target.play().catch((error) => {
-        if (active() && error.name === "NotAllowedError") message("");
+        if (!active()) return;
+        if (error.name === "NotAllowedError") {
+          if (partySession?.isActive()) {
+            target.muted = true;
+            target.play().then(() => {
+              showPartyToast("Sincronizado en silencio · toca el altavoz para audio");
+            }).catch(() => message(""));
+          } else {
+            message("");
+          }
+        }
       });
     };
     waitForVideo(request);
@@ -1240,6 +1288,9 @@
     target.addEventListener("playing", () => {
       if (!active()) return;
       message("");
+      if (partySession?.isActive() && partySession.getSnapshot().isHost) {
+        sendPartySync("heartbeat", { playing: true, positionMs: clock(target.currentTime) });
+      }
     });
     target.addEventListener("waiting", () => { if (active() && !target.paused) waitForVideo(request); });
     target.addEventListener("error", fail);
@@ -1421,6 +1472,16 @@
   function togglePlayback() {
     if (!media || togglePlay.disabled) return;
     if (media.paused) {
+      if (partySession?.isActive()) {
+        const st = partySession.getSnapshot().state;
+        if (st?.playing && !content?.isLive && Number.isFinite(media.duration)) {
+          const targetPos = partyApi.computeTargetPositionMs(st);
+          if (Math.abs(media.currentTime * 1000 - targetPos) > 1000) {
+            media.currentTime = Math.max(0, Math.min(media.duration, targetPos / 1000));
+            updateTimeline();
+          }
+        }
+      }
       media.play().catch(() => showDeviceStatus("No se pudo reanudar la reproducción."));
       sendPartySync("play", { playing: true });
     } else {

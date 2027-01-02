@@ -371,6 +371,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           peerId: peer.peerId,
           token: peer.token,
           isHost: true,
+          serverNowMs: now,
           ...urls,
           state: room.state,
           peers: peerList(room),
@@ -403,6 +404,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           peerCount: room.peers.size,
           maxPeers: MAX_PEERS_PER_ROOM,
           hostName: host?.name || '',
+          serverNowMs: Date.now(),
           ...urls,
           state: room.state
         });
@@ -423,6 +425,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
           peerId: peer.peerId,
           token: peer.token,
           isHost: room.hostPeerId === peer.peerId,
+          serverNowMs: Date.now(),
           ...urls,
           state: room.state,
           peers: peerList(room),
@@ -464,6 +467,7 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
         writeSse(res, 'room-state', {
           code,
           hostPeerId: room.hostPeerId,
+          serverNowMs: Date.now(),
           ...urls,
           state: room.state,
           peers: peerList(room),
@@ -549,6 +553,16 @@ export function createWatchPartyService({ getPublicOrigin } = {}) {
       }
 
       if (action === 'chat') {
+        if (typeof body.typing === 'boolean') {
+          broadcast(room, 'typing', {
+            peerId: peer.peerId,
+            name: peer.name,
+            typing: body.typing,
+            timestampMs: Date.now()
+          }, peer.peerId);
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
         if (typeof body.reaction === 'string' && body.reaction.trim()) {
           const emoji = body.reaction.trim();
           if (!VALID_REACTIONS.has(emoji)) {

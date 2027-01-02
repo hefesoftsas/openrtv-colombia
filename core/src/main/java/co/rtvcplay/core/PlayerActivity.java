@@ -54,6 +54,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -807,6 +808,11 @@ public class PlayerActivity extends Activity {
     private CinemaPillButton btnCast;
     private CinemaPillButton btnWatchParty;
     private WatchPartyController watchPartyController;
+    private TvWatchPartyPane watchPartyPane;
+    private boolean watchPartyPaneDismissedByUser = false;
+    private String watchPartyActiveCode = "";
+    private long partyPendingSeekMs = -1L;
+    private Boolean partyPendingPlay = null;
     private JSONObject initialWatchPartyConfig;
     private long partySuppressSyncUntilMs = 0L;
     private boolean partyDeafened = false;
@@ -2072,12 +2078,12 @@ public class PlayerActivity extends Activity {
 
         btnWatchParty = new CinemaPillButton(this, R.drawable.ic_player_cast, "Amigos", false);
         btnWatchParty.setOnClickListener(v -> openWatchPartyDialog());
-        actionsGroup.addView(btnWatchParty, pillGap(10));
+        actionsGroup.addView(btnWatchParty, pillGap(isTvMode ? 8 : 10));
 
         if (commentsEnabled) {
             btnComments = new CinemaPillButton(this, R.drawable.ic_player_comments, "Comentarios", false);
             btnComments.setOnClickListener(view -> openDiscussion());
-            actionsGroup.addView(btnComments, pillGap(10));
+            actionsGroup.addView(btnComments, pillGap(isTvMode ? 8 : 10));
         }
 
         btnCc = new CinemaPillButton(this, R.drawable.ic_player_cc, "Subtítulos", false);
@@ -2111,22 +2117,16 @@ public class PlayerActivity extends Activity {
         btnExit.setOnClickListener(v -> finishWithResult());
         actionsGroup.addView(btnExit, wrapParams(0, 0, 0, 0));
 
-        if (isTvMode) {
-            controlsRow.addView(actionsGroup, wrapParams(0, 0, 0, 0));
-            bottomBar.addView(controlsRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        } else {
-            controlsRow.addView(actionsGroup, wrapParams(0, 0, 0, 0));
-            controlsScroll = new HorizontalScrollView(this);
-            controlsScroll.setHorizontalScrollBarEnabled(false);
-            controlsScroll.setFillViewport(true);
-            controlsScroll.setClipChildren(false);
-            controlsScroll.setClipToPadding(false);
-            controlsScroll.addView(controlsRow, new HorizontalScrollView.LayoutParams(
-                    HorizontalScrollView.LayoutParams.MATCH_PARENT, HorizontalScrollView.LayoutParams.WRAP_CONTENT));
-            bottomBar.addView(controlsScroll, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
+        controlsRow.addView(actionsGroup, wrapParams(0, 0, 0, 0));
+        controlsScroll = new HorizontalScrollView(this);
+        controlsScroll.setHorizontalScrollBarEnabled(false);
+        controlsScroll.setFillViewport(true);
+        controlsScroll.setClipChildren(false);
+        controlsScroll.setClipToPadding(false);
+        controlsScroll.addView(controlsRow, new HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.MATCH_PARENT, HorizontalScrollView.LayoutParams.WRAP_CONTENT));
+        bottomBar.addView(controlsScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         osdContainer.addView(bottomBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -2162,6 +2162,15 @@ public class PlayerActivity extends Activity {
             if (watchPartyController != null) watchPartyController.toggleMic();
         });
         partyHudBar.addView(partyHudMicBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        if (isTvMode) {
+            partyHudBar.setAlpha(0.86f);
+            partyHudBar.setFocusable(false);
+            partyHudBar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            partyHudLabel.setFocusable(false);
+            partyHudLabel.setClickable(false);
+            partyHudMicBtn.setFocusable(false);
+            partyHudMicBtn.setFocusableInTouchMode(false);
+        }
         FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
@@ -3172,6 +3181,7 @@ public class PlayerActivity extends Activity {
         player.seekTo(0L);
         player.play();
         updateProgressUI();
+        sendPartySyncIfActive(true, 0L, "seek", false);
     }
 
     private void ensureEpisodeBrowser() {
@@ -3354,7 +3364,22 @@ public class PlayerActivity extends Activity {
                     errorOverlay.setVisibility(View.GONE);
                     isSwitchingItem = false;
                     long effectivePos = -1L;
-                    if (!isLive && !appliedResumeSeek && resumePositionMs > 5_000L) {
+                    if (partyPendingSeekMs >= 0L) {
+                        if (!isLive) {
+                            long dur = player.getDuration();
+                            long seekTarget = dur > 0 ? Math.min(partyPendingSeekMs, Math.max(0L, dur - 1_000L)) : partyPendingSeekMs;
+                            player.seekTo(seekTarget);
+                            effectivePos = seekTarget;
+                        }
+                        partyPendingSeekMs = -1L;
+                        appliedResumeSeek = true;
+                        if (partyPendingPlay != null) {
+                            if (partyPendingPlay) player.play();
+                            else player.pause();
+                            partyPendingPlay = null;
+                        }
+                    } else if (!isLive && !appliedResumeSeek && resumePositionMs > 0L
+                            && (resumePositionMs > 5_000L || (watchPartyController != null && watchPartyController.isActive()))) {
                         long dur = player.getDuration();
                         if (dur > 0 && resumePositionMs < dur - 15_000L) {
                             player.seekTo(resumePositionMs);
@@ -3368,6 +3393,12 @@ public class PlayerActivity extends Activity {
                     updatePipParams();
                     schedulePreEndTrigger(effectivePos);
                     prefetchNextEpisodeAssetId();
+                    if (watchPartyController != null && watchPartyController.isActive()
+                            && watchPartyController.getLastSnapshot() != null
+                            && watchPartyController.getLastSnapshot().optBoolean("isHost")
+                            && player.getPlayWhenReady()) {
+                        sendPartySyncIfActive(true, effectivePos >= 0L ? effectivePos : player.getCurrentPosition(), "heartbeat", false);
+                    }
                 } else if (playbackState == Player.STATE_ENDED) {
                     setLoading(false);
                     cancelPreEndTrigger();
@@ -3399,6 +3430,9 @@ public class PlayerActivity extends Activity {
                 if (btnPortraitPlayPause != null) btnPortraitPlayPause.setIcon(iconRes);
                 updateAudioStageText();
                 updatePipParams();
+                if (watchPartyController != null && watchPartyController.isActive()) {
+                    watchPartyController.updatePlaybackState(isPlaying, Math.max(0L, player.getCurrentPosition()), buildCurrentPartyMedia());
+                }
                 if (isPlaying) {
                     updatePausePanel();
                     schedulePreEndTrigger(-1L);
@@ -3615,7 +3649,8 @@ public class PlayerActivity extends Activity {
             player.clearMediaItems();
         }
         resumePositionMs = startPosMs;
-        appliedResumeSeek = !autoplay;
+        boolean partyActive = watchPartyController != null && watchPartyController.isActive();
+        appliedResumeSeek = !autoplay && !(partyActive && startPosMs > 0L);
         cancelScrubbing(false);
         errorOverlay.setVisibility(View.GONE);
         nextOverlay.setVisibility(View.GONE);
@@ -3895,6 +3930,7 @@ public class PlayerActivity extends Activity {
 
     private void openDiscussion() {
         if (discussion != null || playerView == null) return;
+        if (watchPartyPane != null) closeWatchPartyPane(false, false);
         cancelScrubbing(false);
         hideOsdImmediately();
         FrameLayout stage = (FrameLayout) playerView.getParent();
@@ -3903,6 +3939,11 @@ public class PlayerActivity extends Activity {
         FrameLayout.LayoutParams video = (FrameLayout.LayoutParams) playerView.getLayoutParams();
         video.rightMargin = paneWidth;
         playerView.setLayoutParams(video);
+        if (partyHudBar != null) {
+            FrameLayout.LayoutParams hudLp = (FrameLayout.LayoutParams) partyHudBar.getLayoutParams();
+            hudLp.rightMargin = paneWidth + dp(16);
+            partyHudBar.setLayoutParams(hudLp);
+        }
         discussion = new TvDiscussion(this, itemId, mainTitle, this::closeDiscussion);
         stage.addView(discussion, new FrameLayout.LayoutParams(paneWidth,
                 FrameLayout.LayoutParams.MATCH_PARENT, Gravity.RIGHT));
@@ -3910,6 +3951,10 @@ public class PlayerActivity extends Activity {
     }
 
     private void closeDiscussion() {
+        closeDiscussion(true);
+    }
+
+    private void closeDiscussion(boolean restoreOsd) {
         if (discussion == null) return;
         TvDiscussion panel = discussion;
         discussion = null;
@@ -3918,9 +3963,95 @@ public class PlayerActivity extends Activity {
         FrameLayout.LayoutParams video = (FrameLayout.LayoutParams) playerView.getLayoutParams();
         video.rightMargin = 0;
         playerView.setLayoutParams(video);
-        if (!isFinishing()) {
+        if (partyHudBar != null) {
+            FrameLayout.LayoutParams hudLp = (FrameLayout.LayoutParams) partyHudBar.getLayoutParams();
+            hudLp.rightMargin = dp(isTvMode ? 28 : 16);
+            partyHudBar.setLayoutParams(hudLp);
+        }
+        if (restoreOsd && !isFinishing()) {
             showOsd(false);
-            btnComments.requestFocus();
+            if (btnComments != null) btnComments.requestFocus();
+        }
+    }
+
+    private void openWatchPartyPane(boolean stealFocus) {
+        if (watchPartyPane != null || playerView == null) return;
+        if (discussion != null) closeDiscussion(false);
+        if (stealFocus) {
+            cancelScrubbing(false);
+            hideOsdImmediately();
+        }
+        FrameLayout stage = (FrameLayout) playerView.getParent();
+        int stageW = stage.getWidth();
+        if (stageW <= 0) stageW = getResources().getDisplayMetrics().widthPixels;
+        int paneWidth = TvDiscussion.paneWidth(this, stageW);
+        if (paneWidth <= 0) return;
+        FrameLayout.LayoutParams video = (FrameLayout.LayoutParams) playerView.getLayoutParams();
+        video.rightMargin = paneWidth;
+        playerView.setLayoutParams(video);
+        if (partyHudBar != null) partyHudBar.setVisibility(View.GONE);
+        watchPartyPane = new TvWatchPartyPane(this, new TvWatchPartyPane.Actions() {
+            @Override
+            public void onToggleMic() {
+                if (watchPartyController != null) watchPartyController.toggleMic();
+            }
+
+            @Override
+            public void onToggleDeafen() {
+                partyDeafened = !partyDeafened;
+                if (watchPartyController != null) watchPartyController.setDeafened(partyDeafened);
+                if (watchPartyPane != null && watchPartyController != null) {
+                    watchPartyPane.updateSnapshot(watchPartyController.getLastSnapshot(), partyDeafened);
+                }
+            }
+
+            @Override
+            public void onWriteMessage() {
+                openPartyChatInputDialog();
+            }
+
+            @Override
+            public void onSendReaction(String emoji) {
+                if (watchPartyController != null) watchPartyController.sendReaction(emoji);
+            }
+
+            @Override
+            public void onLeaveRoom() {
+                watchPartyPaneDismissedByUser = false;
+                watchPartyActiveCode = "";
+                closeWatchPartyPane(true, false);
+                if (watchPartyController != null) watchPartyController.leave();
+            }
+
+            @Override
+            public void onClose() {
+                closeWatchPartyPane(true, true);
+            }
+        });
+        stage.addView(watchPartyPane, new FrameLayout.LayoutParams(paneWidth,
+                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.RIGHT));
+        if (watchPartyController != null && watchPartyController.getLastSnapshot() != null) {
+            watchPartyPane.updateSnapshot(watchPartyController.getLastSnapshot(), partyDeafened);
+        }
+        if (stealFocus) {
+            watchPartyPane.focusInitial();
+        }
+    }
+
+    private void closeWatchPartyPane(boolean restoreOsd, boolean dismissedByUser) {
+        if (dismissedByUser) watchPartyPaneDismissedByUser = true;
+        if (watchPartyPane == null) return;
+        TvWatchPartyPane pane = watchPartyPane;
+        watchPartyPane = null;
+        pane.release();
+        ((FrameLayout) pane.getParent()).removeView(pane);
+        FrameLayout.LayoutParams video = (FrameLayout.LayoutParams) playerView.getLayoutParams();
+        video.rightMargin = 0;
+        playerView.setLayoutParams(video);
+        updatePartyHud(watchPartyController != null ? watchPartyController.getLastSnapshot() : null);
+        if (restoreOsd && !isFinishing()) {
+            showOsd(false);
+            if (btnWatchParty != null) btnWatchParty.requestFocus();
         }
     }
 
@@ -5099,14 +5230,39 @@ public class PlayerActivity extends Activity {
             }
             return true;
         }
+        if (watchPartyPane != null) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && watchPartyPane.handleBackKey(event)) return true;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && player != null) {
+                int code = event.getKeyCode();
+                if (code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE
+                        || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                    boolean nextPlaying = code == KeyEvent.KEYCODE_MEDIA_PLAY
+                            || (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !player.getPlayWhenReady());
+                    player.setPlayWhenReady(nextPlaying);
+                    sendPartySyncIfActive(nextPlaying, player.getCurrentPosition(), nextPlaying ? "play" : "pause", false);
+                    return true;
+                }
+                View focused = getCurrentFocus();
+                boolean focusInsidePane = focused != null && watchPartyPane.findFocus() == focused;
+                if (!focusInsidePane && !osdVisible && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    watchPartyPane.focusInitial();
+                    return true;
+                }
+            }
+            if (getCurrentFocus() != null && watchPartyPane.findFocus() == getCurrentFocus()) {
+                return super.dispatchKeyEvent(event);
+            }
+        }
         if (discussion != null) {
             if (discussion.handleBackKey(event)) return true;
             if (event.getAction() == KeyEvent.ACTION_DOWN && player != null) {
                 int code = event.getKeyCode();
                 if (code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE
                         || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-                    player.setPlayWhenReady(code == KeyEvent.KEYCODE_MEDIA_PLAY
-                            || (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !player.getPlayWhenReady()));
+                    boolean nextPlaying = code == KeyEvent.KEYCODE_MEDIA_PLAY
+                            || (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !player.getPlayWhenReady());
+                    player.setPlayWhenReady(nextPlaying);
+                    sendPartySyncIfActive(nextPlaying, player.getCurrentPosition(), nextPlaying ? "play" : "pause", false);
                     return true;
                 }
             }
@@ -5522,14 +5678,16 @@ public class PlayerActivity extends Activity {
 
             @Override
             public void onChatMessage(String author, String text, boolean isSelf) {
-                if (!isSelf) {
+                if (!isSelf && watchPartyPane == null) {
                     showPartyHudNotice(author + ": " + text);
                 }
             }
 
             @Override
             public void onReaction(String author, String emoji) {
-                showPartyHudNotice(emoji + (TextUtils.isEmpty(author) ? "" : " " + author));
+                if (watchPartyPane == null) {
+                    showPartyHudNotice(emoji + (TextUtils.isEmpty(author) ? "" : " " + author));
+                }
             }
         });
         return watchPartyController;
@@ -5543,7 +5701,9 @@ public class PlayerActivity extends Activity {
             obj.put("itemId", itemId == null ? "" : itemId);
             obj.put("title", mainTitle == null ? "Open RTV Colombia" : mainTitle);
             obj.put("subtitle", entry != null && !TextUtils.isEmpty(entry.subtitle) ? entry.subtitle : (mainSubtitle == null ? "" : mainSubtitle));
-            obj.put("streamUrl", entry != null ? (entry.streamUrl == null ? "" : entry.streamUrl) : "");
+            obj.put("streamUrl", entry != null && !TextUtils.isEmpty(entry.streamUrl)
+                    ? entry.streamUrl
+                    : (activeMediaUrl == null ? "" : activeMediaUrl));
             obj.put("assetId", entry != null ? (entry.assetId == null ? "" : entry.assetId) : "");
             obj.put("videoNodeId", entry != null ? (entry.videoNodeId == null ? "" : entry.videoNodeId) : "");
             obj.put("baseUrlHls", baseUrlHls == null ? "" : baseUrlHls);
@@ -5599,7 +5759,8 @@ public class PlayerActivity extends Activity {
             PlaylistEntry curEntry = (playlistIndex >= 0 && playlistIndex < playlist.size()) ? playlist.get(playlistIndex) : null;
             boolean sameItem = TextUtils.isEmpty(remItem) || remItem.equals(itemId);
             boolean sameEp = curEntry == null || remEp.equals(curEntry.episodeId);
-            boolean sameStream = curEntry == null || TextUtils.isEmpty(remStream) || remStream.equals(curEntry.streamUrl);
+            boolean sameStream = curEntry == null || (!TextUtils.isEmpty(remItem) && remItem.equals(itemId) && sameEp)
+                    || TextUtils.isEmpty(remStream) || remStream.equals(curEntry.streamUrl);
 
             if (!sameItem || !sameEp || !sameStream) {
                 int matchIdx = -1;
@@ -5642,10 +5803,16 @@ public class PlayerActivity extends Activity {
                 return;
             }
         }
-        if (player == null) return;
+        if (player == null || isSwitchingItem
+                || player.getPlaybackState() == Player.STATE_IDLE
+                || player.getPlaybackState() == Player.STATE_BUFFERING) {
+            partyPendingSeekMs = Math.max(0L, targetPosMs);
+            partyPendingPlay = playing;
+            return;
+        }
         if (!isLive && targetPosMs >= 0L) {
             long drift = Math.abs(player.getCurrentPosition() - targetPosMs);
-            if (drift > 1800L) {
+            if (drift > 1000L) {
                 player.seekTo(targetPosMs);
                 updateProgressUI();
             }
@@ -5658,7 +5825,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void showPartyHudNotice(String message) {
-        if (partyHudBar == null || partyHudLabel == null || TextUtils.isEmpty(message)) return;
+        if (watchPartyPane != null || partyHudBar == null || partyHudLabel == null || TextUtils.isEmpty(message)) return;
         partyHudBar.setVisibility(View.VISIBLE);
         partyHudLabel.setText(message);
         handler.removeCallbacks(partyNoticeClearTask);
@@ -5667,12 +5834,32 @@ public class PlayerActivity extends Activity {
 
     private void updatePartyHud(JSONObject snapshot) {
         boolean active = snapshot != null && snapshot.optBoolean("active", false);
+        String code = active ? snapshot.optString("code", "") : "";
+        if (!active) {
+            watchPartyPaneDismissedByUser = false;
+            watchPartyActiveCode = "";
+            if (watchPartyPane != null) closeWatchPartyPane(true, false);
+        } else {
+            if (!code.equals(watchPartyActiveCode)) {
+                watchPartyActiveCode = code;
+                watchPartyPaneDismissedByUser = false;
+            }
+            if (watchPartyPane != null) {
+                watchPartyPane.updateSnapshot(snapshot, partyDeafened);
+            } else if (isTvMode && !watchPartyPaneDismissedByUser && discussion == null && playerView != null) {
+                playerView.post(() -> {
+                    if (!isFinishing() && watchPartyPane == null && !watchPartyPaneDismissedByUser
+                            && discussion == null && watchPartyController != null && watchPartyController.isActive()) {
+                        openWatchPartyPane(false);
+                    }
+                });
+            }
+        }
         if (btnWatchParty != null) {
             if (active) {
-                String code = snapshot.optString("code", "");
                 JSONArray peers = snapshot.optJSONArray("peers");
                 int count = peers != null ? peers.length() : 1;
-                btnWatchParty.setLabel("Sala " + code + " · " + count);
+                btnWatchParty.setLabel(isTvMode ? ("Sala " + code) : ("Sala " + code + " · " + count));
                 btnWatchParty.setActiveToggle(true);
             } else {
                 btnWatchParty.setLabel("Amigos");
@@ -5680,13 +5867,14 @@ public class PlayerActivity extends Activity {
             }
         }
         if (partyHudBar == null || partyHudLabel == null || partyHudMicBtn == null) return;
-        if (!active) {
+        if (!active || watchPartyPane != null) {
             partyHudBar.setVisibility(View.GONE);
             return;
         }
-        String code = snapshot.optString("code", "");
         JSONArray peers = snapshot.optJSONArray("peers");
         int count = peers != null ? peers.length() : 1;
+        JSONArray typing = snapshot.optJSONArray("typingPeers");
+        String typingName = (typing != null && typing.length() > 0) ? typing.optString(0, "") : "";
         String speaker = "";
         if (peers != null) {
             for (int i = 0; i < peers.length(); i++) {
@@ -5698,9 +5886,11 @@ public class PlayerActivity extends Activity {
             }
         }
         boolean micEnabled = snapshot.optBoolean("micEnabled", false);
-        partyHudLabel.setText(!speaker.isEmpty()
-                ? "● " + speaker + " hablando…"
-                : "● SALA " + code + " · " + count);
+        partyHudLabel.setText(!typingName.isEmpty()
+                ? "✎ " + typingName + " escribiendo…"
+                : (!speaker.isEmpty()
+                    ? "● " + speaker + " hablando…"
+                    : "● SALA " + code + " · " + count));
         partyHudMicBtn.setIcon(micEnabled ? R.drawable.ic_voice_mic : R.drawable.ic_party_mic_off);
         partyHudBar.setVisibility(View.VISIBLE);
     }
@@ -5733,6 +5923,12 @@ public class PlayerActivity extends Activity {
         String peersText = WatchPartyController.summarizePeers(snap);
         String msg = "Código: " + code + "\n" + roomUrl
                 + (peersText.isEmpty() ? "" : "\n\nEn la sala:\n" + peersText);
+
+        if (isTvMode) {
+            watchPartyPaneDismissedByUser = false;
+            openWatchPartyPane(true);
+            return;
+        }
 
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Sala " + code + " · Chat y voz")
@@ -5770,11 +5966,25 @@ public class PlayerActivity extends Activity {
                     String text = input.getText() != null ? input.getText().toString().trim() : "";
                     if (!text.isEmpty() && watchPartyController != null) {
                         watchPartyController.sendChat(text);
-                        showPartyHudNotice("Tú: " + text);
+                        if (watchPartyPane == null) showPartyHudNotice("Tú: " + text);
                     }
                 })
                 .setNegativeButton("Cancelar", null)
                 .create();
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                String text = input.getText() != null ? input.getText().toString().trim() : "";
+                dialog.dismiss();
+                if (!text.isEmpty() && watchPartyController != null) {
+                    watchPartyController.sendChat(text);
+                    if (watchPartyPane == null) showPartyHudNotice("Tú: " + text);
+                }
+                return true;
+            }
+            return false;
+        });
         dialog.show();
         input.requestFocus();
     }
@@ -5811,12 +6021,34 @@ public class PlayerActivity extends Activity {
                 })
                 .setNegativeButton("Cancelar", null)
                 .create();
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                String val = input.getText() != null ? input.getText().toString().trim().toUpperCase(Locale.ROOT) : "";
+                dialog.dismiss();
+                if (val.length() >= 4) {
+                    try {
+                        JSONObject cfg = new JSONObject();
+                        cfg.put("mode", "join");
+                        cfg.put("code", val);
+                        startWatchPartyWithConfig(cfg);
+                    } catch (Exception ignored) {}
+                }
+                return true;
+            }
+            return false;
+        });
         dialog.show();
         input.requestFocus();
     }
 
     @Override
     protected void onDestroy() {
+        if (watchPartyPane != null) {
+            watchPartyPane.release();
+            watchPartyPane = null;
+        }
         if (watchPartyController != null) {
             watchPartyController.release();
             watchPartyController = null;

@@ -6,7 +6,8 @@
   const ICE_SERVERS = [
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
   ];
-  const HEARTBEAT_MS = 8000;
+  const HEARTBEAT_MS = 3000;
+  let lastClockOffsetMs = 0;
   const SPEAKING_INTERVAL_MS = 220;
   const SPEAKING_RMS_THRESHOLD = 0.032;
   const SPEAKING_SILENCE_MS = 650;
@@ -77,13 +78,15 @@
     try { localStorage.setItem(NAME_KEY, clean); } catch {}
   }
 
-  function computeTargetPositionMs(state) {
+  function computeTargetPositionMs(state, clockOffsetMs) {
     if (!state) return 0;
     const base = Number.isFinite(Number(state.positionMs)) ? Math.max(0, Number(state.positionMs)) : 0;
     if (!state.playing) return base;
     const serverTime = Number(state.serverTimeMs);
     if (!Number.isFinite(serverTime) || serverTime <= 0) return base;
-    const elapsed = Math.max(0, Math.min(15000, Date.now() - serverTime));
+    const offset = Number.isFinite(Number(clockOffsetMs)) ? Number(clockOffsetMs) : lastClockOffsetMs;
+    const approxServerNow = Date.now() + offset;
+    const elapsed = Math.max(0, Math.min(15000, approxServerNow - serverTime));
     const rate = Number.isFinite(Number(state.playbackRate)) ? Math.min(2, Math.max(0.5, Number(state.playbackRate))) : 1;
     return Math.floor(base + elapsed * rate);
   }
@@ -119,7 +122,12 @@
       throw new Error("Ingresa un código válido de sala.");
     }
     const base = normalizeOrigin(serverUrl) || getServerUrl();
-    return apiJson(`${base}/api/watch-party/rooms/${encodeURIComponent(clean)}`, { method: "GET" });
+    const t0 = Date.now();
+    const data = await apiJson(`${base}/api/watch-party/rooms/${encodeURIComponent(clean)}`, { method: "GET" });
+    if (Number.isFinite(Number(data?.serverNowMs))) {
+      lastClockOffsetMs = Number(data.serverNowMs) - Math.round((t0 + Date.now()) / 2);
+    }
+    return data;
   }
 
   function ensureAudioContainer() {
@@ -148,6 +156,11 @@
     let peers = [];
     let messages = [];
     let eventSource = null;
+    const typingPeers = new Map();
+    const typingTimers = new Map();
+    let lastTypingSentAt = 0;
+    let lastTypingFlag = false;
+    let clockOffsetMs = lastClockOffsetMs;
     let localStream = null;
     let micEnabled = false;
     let micAvailable = false;
@@ -179,6 +192,7 @@
       serverUrl: baseUrl,
       peers: peers.map((p) => ({ ...p })),
       messages: messages.map((m) => ({ ...m })),
+      typingPeers: [...typingPeers.values()].map((t) => t.name),
       state: roomState ? { ...roomState } : null
     });
 
@@ -488,6 +502,10 @@
           if (Array.isArray(data.peers)) peers = data.peers;
           if (Array.isArray(data.messages)) messages = data.messages.slice(-80);
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
+          if (Number.isFinite(Number(data.serverNowMs))) {
+            clockOffsetMs = Number(data.serverNowMs) - Date.now();
+            lastClockOffsetMs = clockOffsetMs;
+          }
           if (data.roomUrl) roomUrl = data.roomUrl;
           if (data.deepLink) deepLink = data.deepLink;
           if (data.state) roomState = data.state;
@@ -504,6 +522,18 @@
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
           syncPeerMesh();
           if (data.peer?.name) emitNotice(`${data.peer.name} se unió a la sala`);
+          if (isHost) {
+            const pb = callbacks.getPlaybackState?.();
+            if (pb) {
+              postRoom("sync", {
+                action: "heartbeat",
+                playing: Boolean(pb.playing),
+                positionMs: Math.max(0, Math.floor(Number(pb.positionMs) || 0)),
+                playbackRate: Number(pb.playbackRate) || 1,
+                media: pb.media || undefined
+              });
+            }
+          }
           emitState();
         } catch {}
       });
@@ -514,7 +544,10 @@
           if (Array.isArray(data.peers)) peers = data.peers;
           if (Array.isArray(data.messages)) messages = data.messages.slice(-80);
           if (data.hostPeerId) isHost = data.hostPeerId === peerId;
-          if (data.peerId) closePeerConnection(data.peerId);
+          if (data.peerId) {
+            closePeerConnection(data.peerId);
+            clearTypingPeer(data.peerId, false);
+          }
           if (data.name) emitNotice(`${data.name} salió de la sala`);
           emitState();
         } catch {}
@@ -537,7 +570,7 @@
             return;
           }
           suppressSyncUntil = Date.now() + SUPPRESS_ECHO_MS;
-          const targetPosMs = computeTargetPositionMs(state);
+          const targetPosMs = computeTargetPositionMs(state, clockOffsetMs);
           if (state.action === "pause" && state.actorName) {
             emitNotice(`${state.actorName} pausó`);
           } else if (state.action === "play" && state.actorName) {
@@ -567,8 +600,26 @@
             messages.push(msg);
             if (messages.length > 80) messages.splice(0, messages.length - 80);
           }
+          if (msg.peerId && !msg.system) clearTypingPeer(msg.peerId, false);
           try { callbacks.onChat?.(msg); } catch {}
           emitState();
+        } catch {}
+      });
+
+      eventSource.addEventListener("typing", (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (!data?.peerId || data.peerId === peerId) return;
+          if (data.typing) {
+            typingPeers.set(data.peerId, { name: data.name || "Invitado" });
+            clearTimeout(typingTimers.get(data.peerId));
+            typingTimers.set(data.peerId, setTimeout(() => {
+              clearTypingPeer(data.peerId, true);
+            }, 4000));
+            emitState();
+          } else {
+            clearTypingPeer(data.peerId, true);
+          }
         } catch {}
       });
 
@@ -609,6 +660,11 @@
       isHost = false;
       peers = [];
       messages = [];
+      for (const timer of typingTimers.values()) clearTimeout(timer);
+      typingTimers.clear();
+      typingPeers.clear();
+      lastTypingSentAt = 0;
+      lastTypingFlag = false;
       roomState = null;
     };
 
@@ -756,10 +812,15 @@
       const cleanName = String(name || getSavedName(c)).trim().slice(0, 28) || defaultName(c);
       setSavedName(cleanName);
       const origin = normalizeOrigin(serverUrl) || getServerUrl();
+      const t0 = Date.now();
       const data = await apiJson(`${origin}/api/watch-party/rooms`, {
         method: "POST",
         body: JSON.stringify({ name: cleanName, client: c, media, playing, positionMs })
       });
+      if (Number.isFinite(Number(data?.serverNowMs))) {
+        clockOffsetMs = Number(data.serverNowMs) - Math.round((t0 + Date.now()) / 2);
+        lastClockOffsetMs = clockOffsetMs;
+      }
       applySessionData(data, origin, cleanName);
       emitNotice(`Sala ${data.code} creada`);
       return getSnapshot();
@@ -775,15 +836,20 @@
       const cleanName = String(name || getSavedName(c)).trim().slice(0, 28) || defaultName(c);
       setSavedName(cleanName);
       const origin = normalizeOrigin(serverUrl) || getServerUrl();
+      const t0 = Date.now();
       const data = await apiJson(`${origin}/api/watch-party/rooms/${encodeURIComponent(cleanCode)}/join`, {
         method: "POST",
         body: JSON.stringify({ name: cleanName, client: c })
       });
+      if (Number.isFinite(Number(data?.serverNowMs))) {
+        clockOffsetMs = Number(data.serverNowMs) - Math.round((t0 + Date.now()) / 2);
+        lastClockOffsetMs = clockOffsetMs;
+      }
       applySessionData(data, origin, cleanName);
       emitNotice(`Te uniste a la sala ${data.code}`);
       if (data.state?.media) {
         suppressSyncUntil = Date.now() + SUPPRESS_ECHO_MS;
-        try { callbacks.onRemoteSync?.(data.state, computeTargetPositionMs(data.state)); } catch {}
+        try { callbacks.onRemoteSync?.(data.state, computeTargetPositionMs(data.state, clockOffsetMs)); } catch {}
       }
       return getSnapshot();
     };
@@ -816,9 +882,31 @@
       return out;
     };
 
+    const clearTypingPeer = (targetPeerId, notify) => {
+      if (!targetPeerId) return;
+      const timer = typingTimers.get(targetPeerId);
+      if (timer) {
+        clearTimeout(timer);
+        typingTimers.delete(targetPeerId);
+      }
+      if (typingPeers.delete(targetPeerId) && notify) emitState();
+    };
+
+    const sendTyping = (isTyping) => {
+      if (!active) return;
+      const flag = Boolean(isTyping);
+      const now = Date.now();
+      if (flag && lastTypingFlag && now - lastTypingSentAt < 1800) return;
+      if (!flag && !lastTypingFlag) return;
+      lastTypingFlag = flag;
+      lastTypingSentAt = now;
+      postRoom("chat", { typing: flag });
+    };
+
     const sendChat = async (text) => {
       const clean = String(text || "").trim().slice(0, 400);
       if (!active || !clean) return false;
+      lastTypingFlag = false;
       const res = await postRoom("chat", { text: clean });
       return Boolean(res && res.ok);
     };
@@ -837,6 +925,7 @@
       sendSync,
       sendChat,
       sendReaction,
+      sendTyping,
       enableMic,
       toggleMic,
       setDeafened,

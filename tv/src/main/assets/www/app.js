@@ -48,9 +48,96 @@
     return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
   }
 
+  const HERO_BATCH_SIZE = 3;
+  const HERO_RECENT_MAX = 12;
+  const HERO_RECENT_KEY = "rtvc_tv_hero_recent_v1";
+  const HERO_RECENT_KIDS_KEY = "rtvc_tv_hero_recent_kids_v1";
+
+  function shuffleHeroList(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function tvHeroCardId(card) {
+    return String(card && (card.id || card.slug || card.title) || "").trim();
+  }
+
+  function readTvHeroRecent(kidsMode) {
+    const raw = readJSON(kidsMode ? HERO_RECENT_KIDS_KEY : HERO_RECENT_KEY, []);
+    return Array.isArray(raw) ? raw.map(String) : [];
+  }
+
+  function recordTvHeroRecent(cards, kidsMode) {
+    const key = kidsMode ? HERO_RECENT_KIDS_KEY : HERO_RECENT_KEY;
+    const prev = readTvHeroRecent(kidsMode);
+    const nextIds = cards.map(tvHeroCardId).filter(Boolean);
+    writeJSON(key, [...nextIds, ...prev.filter((id) => !nextIds.includes(id))].slice(0, HERO_RECENT_MAX));
+  }
+
+  function buildTvHeroPool(heroList, rowsList, kidsMode) {
+    const rawHero = Array.isArray(heroList) ? heroList : [];
+    const rawRows = Array.isArray(rowsList) ? rowsList : [];
+    const all = [...rawHero, ...rawRows.flatMap((r) => (r && r.items) || [])];
+    const seen = new Set();
+    const strict = [];
+    for (const c of all) {
+      if (!c) continue;
+      if (kidsMode && !c.isKids) continue;
+      if (c.mediaType === "audio" || c.isLive) continue;
+      if (!c.backdropUrl && !c.posterUrl) continue;
+      const id = tvHeroCardId(c);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      strict.push(c);
+    }
+    const base = strict.length ? strict : rawHero.filter((c) => c && (!kidsMode || c.isKids));
+    const recentSet = new Set(readTvHeroRecent(kidsMode));
+    const fresh = shuffleHeroList(base.filter((c) => !recentSet.has(tvHeroCardId(c))));
+    const old = shuffleHeroList(base.filter((c) => recentSet.has(tvHeroCardId(c))));
+    return [...fresh, ...old];
+  }
+
+  function takeNextTvHeroBatch(batchSize = HERO_BATCH_SIZE) {
+    const pool = state.heroPool || [];
+    if (!pool.length) return [];
+    if (pool.length <= batchSize) {
+      recordTvHeroRecent(pool, state.kidsMode);
+      return pool.slice();
+    }
+    const prevIds = new Set((state.heroItems || []).map(tvHeroCardId));
+    if (state.heroPoolCursor >= pool.length) {
+      const rest = shuffleHeroList(pool.filter((c) => !prevIds.has(tvHeroCardId(c))));
+      const tail = shuffleHeroList(pool.filter((c) => prevIds.has(tvHeroCardId(c))));
+      state.heroPool = [...rest, ...tail];
+      state.heroPoolCursor = 0;
+    }
+    const slice = state.heroPool.slice(state.heroPoolCursor, state.heroPoolCursor + batchSize);
+    state.heroPoolCursor += slice.length;
+    if (slice.length < batchSize) {
+      const picked = new Set(slice.map(tvHeroCardId));
+      const filler = shuffleHeroList(pool.filter((c) => !picked.has(tvHeroCardId(c)) && !prevIds.has(tvHeroCardId(c))));
+      for (const item of filler) {
+        if (slice.length >= batchSize) break;
+        slice.push(item);
+      }
+      state.heroPoolCursor = state.heroPool.length;
+    }
+    recordTvHeroRecent(slice, state.kidsMode);
+    return slice;
+  }
+
   const state = {
     tab: "inicio",
     heroItems: [],
+    heroPool: [],
+    heroPoolCursor: 0,
+    lastHomeCatalogSig: "",
     heroIndex: 0,
     heroTimer: null,
     spotlightCard: null,
@@ -820,14 +907,26 @@
         if (state.kidsMode) {
           const kids = await API.getKidsHome(false);
           if (token !== state.loadingToken) return;
-          state.heroItems = kids.hero || [];
           state.currentRows = kids.rows || [];
+          state.heroPool = buildTvHeroPool(kids.hero || [], state.currentRows, true);
+          state.lastHomeCatalogSig = JSON.stringify({
+            k: true,
+            h: (kids.hero || []).map(tvHeroCardId),
+            r: state.currentRows.map((r) => [r.title, (r.items || []).map(tvHeroCardId)])
+          });
         } else {
           const home = await API.getHome();
           if (token !== state.loadingToken) return;
-          state.heroItems = home.hero;
           state.currentRows = home.rows;
+          state.heroPool = buildTvHeroPool(home.hero || [], state.currentRows, false);
+          state.lastHomeCatalogSig = JSON.stringify({
+            k: false,
+            h: (home.hero || []).map(tvHeroCardId),
+            r: state.currentRows.map((r) => [r.title, (r.items || []).map(tvHeroCardId)])
+          });
         }
+        state.heroPoolCursor = 0;
+        state.heroItems = takeNextTvHeroBatch(HERO_BATCH_SIZE);
         state.heroIndex = 0;
         state.lastRefreshByTab[state.tab] = Date.now();
         renderHomeDOM();
@@ -874,9 +973,10 @@
   /* ===================== Automatic & Manual Content Refresh ===================== */
   function computeCurrentSignature(tab) {
     if (tab === "inicio") {
-      return JSON.stringify({
-        h: state.heroItems.map((i) => i.id || i.slug),
-        r: state.currentRows.map((r) => [r.title, r.items.map((i) => i.id || i.slug)])
+      return state.lastHomeCatalogSig || JSON.stringify({
+        k: Boolean(state.kidsMode),
+        h: state.heroItems.map(tvHeroCardId),
+        r: state.currentRows.map((r) => [r.title, (r.items || []).map(tvHeroCardId)])
       });
     }
     if (tab === "envivo") {
@@ -933,13 +1033,19 @@
         if (state.tab !== tab) return;
         state.lastRefreshByTab[tab] = Date.now();
         const nextSig = JSON.stringify({
-          h: nextHero.map((i) => i.id || i.slug),
-          r: nextRows.map((r) => [r.title, r.items.map((i) => i.id || i.slug)])
+          k: Boolean(state.kidsMode),
+          h: nextHero.map(tvHeroCardId),
+          r: nextRows.map((r) => [r.title, (r.items || []).map(tvHeroCardId)])
         });
+        state.heroPool = buildTvHeroPool(nextHero, nextRows, state.kidsMode);
         if (!silent || nextSig !== prevSig) {
-          state.heroItems = nextHero;
+          state.lastHomeCatalogSig = nextSig;
           state.currentRows = nextRows;
-          if (state.heroIndex >= nextHero.length) state.heroIndex = 0;
+          if (!silent || !state.heroItems.length) {
+            state.heroPoolCursor = 0;
+            state.heroItems = takeNextTvHeroBatch(HERO_BATCH_SIZE);
+            state.heroIndex = 0;
+          }
           renderHomeDOM();
           bindDynamicEvents();
           state.focus = savedFocus;
@@ -1136,12 +1242,21 @@
     previewEngine.schedule(activeHero, "hero", 900);
     enrichHeroBadge(activeHero, 0);
 
-    // Gentle auto-rotation only when user is idle on hero zone & no modal is open
+    // Gentle auto-rotation in batches of 3 while idle on hero zone & no modal is open
     state.heroTimer = setInterval(() => {
       if (state.tab !== "inicio" || isAnyModalOpen() || state.focus.zone !== "hero") return;
-      state.heroIndex = (state.heroIndex + 1) % state.heroItems.length;
-      spotlightCard(state.heroItems[state.heroIndex], 600);
-    }, 25000);
+      if (state.heroIndex + 1 < state.heroItems.length) {
+        state.heroIndex++;
+      } else if (state.heroPool.length > state.heroItems.length) {
+        state.heroItems = takeNextTvHeroBatch(HERO_BATCH_SIZE);
+        state.heroIndex = 0;
+      } else {
+        state.heroIndex = 0;
+      }
+      if (state.heroItems[state.heroIndex]) {
+        spotlightCard(state.heroItems[state.heroIndex], 600);
+      }
+    }, 18000);
   }
 
   const rankingRows = [

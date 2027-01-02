@@ -121,6 +121,9 @@
         sendReaction(emoji) {
           session.sendReaction(String(emoji || "")).catch(() => {});
         },
+        sendTyping(flag) {
+          session.sendTyping(Boolean(flag));
+        },
         leave() {
           session.leave();
         }
