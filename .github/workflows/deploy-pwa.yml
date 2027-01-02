@@ -15,50 +15,18 @@ permissions:
 
 env:
   REVISION: ${{ github.event.workflow_run.head_sha }}
-  IMAGE: ghcr.io/hefesoftsas/openrtv-colombia-web
 
 jobs:
-  image:
+  deploy:
     if: >-
       github.repository == 'hefesoftsas/openrtv-colombia' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event.workflow_run.conclusion == 'success' &&
+      vars.OPENRTV_COOLIFY_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
-      packages: write
-    outputs:
-      published: ${{ steps.publish.outputs.published }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-      - name: Compilar la imagen del commit aprobado
-        run: docker build --file web/Dockerfile --build-arg "REVISION=$REVISION" --tag "$IMAGE:$REVISION" .
-      - name: Publicar imágenes del commit y de main
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-          if [[ "$current" != "$REVISION" ]]; then
-            echo "Hay un commit más reciente en main."
-            exit 0
-          fi
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io >/dev/null' EXIT
-          docker push "$IMAGE:$REVISION"
-          docker tag "$IMAGE:$REVISION" "$IMAGE:main"
-          docker push "$IMAGE:main"
-          echo "published=true" >> "$GITHUB_OUTPUT"
-
-  deploy:
-    needs: image
-    if: needs.image.outputs.published == 'true' && vars.OPENRTV_COOLIFY_AUTO_DEPLOY == 'true'
-    runs-on: ubuntu-24.04
+      contents: write
     env:
       COOLIFY_TOKEN: ${{ secrets.OPENRTV_COOLIFY_DEPLOY_TOKEN }}
       COOLIFY_ORIGIN: ${{ secrets.OPENRTV_COOLIFY_ORIGIN }}
@@ -77,19 +45,25 @@ jobs:
           : "${COOLIFY_TOKEN:?Falta OPENRTV_COOLIFY_DEPLOY_TOKEN}"
           : "${COOLIFY_ORIGIN:?Falta OPENRTV_COOLIFY_ORIGIN}"
           : "${COOLIFY_SERVICE:?Falta OPENRTV_COOLIFY_SERVICE}"
+          ref="repos/$GITHUB_REPOSITORY/git"
+          branch="refs/heads/pwa-production"
+          if [[ -n "$(gh api "$ref/matching-refs/heads/pwa-production" --jq '.[] | select(.ref == "refs/heads/pwa-production") | .ref')" ]]; then
+            gh api --method PATCH "$ref/refs/heads/pwa-production" -f sha="$REVISION" -F force=false --silent
+          else
+            gh api --method POST "$ref/refs" -f ref="$branch" -f sha="$REVISION" --silent
+          fi
           curl --fail-with-body --silent --show-error --max-time 30 \
             --resolve "coolify.hefesoft.com:443:$COOLIFY_ORIGIN" \
             --header "Authorization: Bearer $COOLIFY_TOKEN" \
-            --header 'Content-Type: application/json' \
             --request POST \
-            --data "$(jq -nc --arg uuid "$COOLIFY_SERVICE" '{uuid:$uuid}')" \
-            https://coolify.hefesoft.com/api/v1/deploy
+            "https://coolify.hefesoft.com/api/v1/deploy?uuid=$COOLIFY_SERVICE" \
+            | jq -e '.deployments | length > 0' >/dev/null
           echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Verificar el commit en producción
         if: steps.trigger.outputs.started == 'true'
         run: |
           set -euo pipefail
-          for attempt in {1..30}; do
+          for attempt in {1..72}; do
             if live=$(curl --fail --silent --max-time 5 'https://openrtv.cloud.hefesoft.com/version.json' | jq -er '.revision // empty') &&
                [[ "$live" == "$REVISION" ]]; then
               echo "PWA publicada en el commit $REVISION."

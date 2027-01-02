@@ -1,0 +1,20 @@
+FROM oven/bun:1.5.0 AS build
+WORKDIR /src
+ADD https://api.github.com/repos/hefesoftsas/openrtv-colombia/git/ref/heads/pwa-production /tmp/release-ref.json
+RUN bun -e 'const {object} = await Bun.file("/tmp/release-ref.json").json(); const revision = object?.sha; if (typeof revision !== "string" || revision.length !== 40 || /[^a-f0-9]/.test(revision)) throw new Error("Invalid deployment revision"); const source = await fetch("https://codeload.github.com/hefesoftsas/openrtv-colombia/tar.gz/" + revision); if (!source.ok) throw new Error("GitHub archive download failed: " + source.status); await Bun.write("/tmp/source.tar.gz", source); await Bun.write("/tmp/openrtv-revision", revision + String.fromCharCode(10));'
+RUN tar -xzf /tmp/source.tar.gz --strip-components=1 -C /src
+WORKDIR /src/web
+RUN bun install --frozen-lockfile && bun run build
+
+FROM node:22-bookworm-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production OPENRTV_WEB_HOST=0.0.0.0 PORT=4173
+COPY --from=build --chown=node:node /src/web/build ./build
+COPY --from=build --chown=node:node /src/web/*.mjs ./
+RUN apt-get update && apt-get install -y --no-install-recommends webp && rm -rf /var/lib/apt/lists/*
+RUN install -d -m 0700 -o node -g node /app/push-data
+USER node
+EXPOSE 4173
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["node","-e","fetch('http://127.0.0.1:4173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+COPY --from=build --chown=node:node /tmp/openrtv-revision /app/openrtv-revision
+CMD ["sh", "-c", "export OPENRTV_WEB_REVISION; read OPENRTV_WEB_REVISION < /app/openrtv-revision && exec node server.mjs"]
