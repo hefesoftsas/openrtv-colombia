@@ -872,9 +872,12 @@
 
   function normalizeCard(raw) {
     if (!raw) return null;
-    const rel = raw.related_content || {};
-    const id = String(raw.id || rel.id || "").trim();
-    const slug = String(rel.slug || raw.slug || "").trim();
+    const relObj = raw.related_content && typeof raw.related_content === "object" ? raw.related_content : {};
+    const relId = (typeof raw.related_content === "string" || typeof raw.related_content === "number")
+      ? String(raw.related_content)
+      : relObj.id;
+    const id = String(raw.id || relId || "").trim();
+    const slug = String(relObj.slug || raw.slug || "").trim();
     if (!id && !slug) return null;
 
     const cleanSlug = slug.startsWith("http")
@@ -1192,6 +1195,118 @@
     return result;
   }
 
+  async function getKidsHome(force) {
+    const provider = getActiveProvider();
+    if (!provider) {
+      return { hero: [], rows: [], baseUrlHls: "", noProvider: true };
+    }
+    if (provider.type === "demo_cc") {
+      const items = DEMO_CC_ITEMS.filter((i) => i.isKids);
+      return {
+        providerId: "demo_cc",
+        hero: items,
+        rows: items.length ? [{ id: "kids_demo", title: "Para Niños", isWide: false, isAudio: false, items }] : [],
+        baseUrlHls: "",
+        isKidsHome: true
+      };
+    }
+    if (provider.type === "m3u") {
+      const items = (await loadM3uItems(provider, force)).filter((i) => i.isKids);
+      const groups = new Map();
+      items.forEach((it) => {
+        const g = it.category || "Infantil";
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(it);
+      });
+      const rows = [...groups.entries()].map(([g, list], i) => ({
+        id: `kids_m3u_row_${i}`,
+        title: g,
+        isWide: true,
+        isAudio: false,
+        items: list
+      }));
+      return { providerId: provider.id, hero: items.slice(0, 4), rows, baseUrlHls: "", isKidsHome: true };
+    }
+    if (provider.type === "json_catalog") {
+      const cat = await loadGenericCatalog(provider, force);
+      const hero = (cat.hero || []).filter((i) => i && i.isKids);
+      const rows = (cat.rows || [])
+        .map((r) => Object.assign({}, r, { items: (r.items || []).filter((i) => i && i.isKids) }))
+        .filter((r) => r.items.length > 0);
+      return {
+        providerId: provider.id,
+        hero: hero.length ? hero : (rows.length ? rows[0].items.slice(0, 5) : []),
+        rows,
+        baseUrlHls: "",
+        isKidsHome: true
+      };
+    }
+
+    const cmsBase = getActiveCmsBaseUrl();
+    if (!cmsBase) return { hero: [], rows: [], baseUrlHls: "", noProvider: true };
+    resolveBaseUrlHls();
+    const data = await fetchJson(
+      `${cmsBase}/api/v1/taxonomy_term/secciones/76`,
+      cacheKeyForProvider("sec_76"),
+      Boolean(force)
+    );
+    const widgets = Array.isArray(data && data.widgets) ? data.widgets : [];
+    let hero = [];
+    const rows = [];
+    let heroSet = false;
+    for (let i = 0; i < widgets.length; i++) {
+      const w = widgets[i];
+      if (!w) continue;
+      const type = w.type;
+      const items = w.contents || w.items || [];
+      if (!Array.isArray(items) || !items.length) continue;
+      if (!heroSet && type === "slider") {
+        heroSet = true;
+        hero = dedupeCards(
+          items
+            .map((it) => {
+              const card = normalizeCard(it);
+              if (!card) return null;
+              card.isKids = true;
+              if (it.image && it.image.cover_desktop && it.image.cover_desktop.path) {
+                card.backdropUrl = safeMediaUrl(it.image.cover_desktop.path);
+              }
+              if (it.image && it.image.cover_mobile && it.image.cover_mobile.path) {
+                card.mobileBackdropUrl = safeMediaUrl(it.image.cover_mobile.path);
+              }
+              return card;
+            })
+            .filter(Boolean)
+        );
+        continue;
+      }
+      if (type === "horizontalList" || type === "sliderKids" || type === "outstanding2cover" || type === "podcastWidget" || type === "slider") {
+        const cards = dedupeCards(
+          items
+            .map((it) => {
+              const card = normalizeCard(it);
+              if (!card) return null;
+              card.isKids = true;
+              return card;
+            })
+            .filter(Boolean)
+        );
+        if (!cards.length) continue;
+        rows.push({
+          id: `kids_row_${i}`,
+          title: stripHtml(w.title) || "Para Niños",
+          isWide: type === "slider" || type === "sliderKids" || type === "podcastWidget",
+          isAudio: type === "podcastWidget",
+          items: cards
+        });
+      }
+    }
+    if (!hero.length && rows.length) {
+      hero = rows[0].items.slice(0, 5);
+    }
+    return { providerId: provider.id, hero, rows, baseUrlHls: resolveBaseUrlHls(), isKidsHome: true };
+  }
+
   async function fetchCategoryTerm(termId, cacheKey, force) {
     const cmsBase = getActiveCmsBaseUrl();
     if (!cmsBase) return [];
@@ -1269,7 +1384,7 @@
       );
       const collected = [];
       for (const w of (data && data.widgets) || []) {
-        if (!w || w.type === "banner" || w.type === "outstanding2cover") continue;
+        if (!w || w.type === "banner") continue;
         for (const it of w.contents || []) {
           const c = normalizeCard(it);
           if (c) {
@@ -2615,6 +2730,7 @@
   window.RTVC_API = {
     getConfig,
     getHome,
+    getKidsHome,
     getHomeCachedSync,
     getCategory,
     getLiveChannels,

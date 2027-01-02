@@ -355,6 +355,12 @@ body.is-offline .rail-btn[data-tab="descargas"] {
   opacity: 1;
   color: #FFFFFF;
 }
+body.kids-mode .rail-btn[data-tab="peliculas"],
+body.kids-mode .rail-btn[data-tab="series"],
+body.kids-mode .rail-btn[data-tab="documentales"],
+body.kids-mode .rail-btn[data-tab="podcast"] {
+  display: none;
+}
 
 /* ====== BUTTONS ====== */
 .btn {

@@ -80,6 +80,7 @@
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     clear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6L6 18M6 6l12 12"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>',
+    chevronLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>',
     chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 18l6-6-6-6"/></svg>',
     sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/><circle cx="10" cy="18" r="2.2" fill="currentColor"/></svg>',
     thumbUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.3a2 2 0 0 0 2-1.7l1.4-9a2 2 0 0 0-2-2.3H14zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>',
@@ -204,6 +205,110 @@
     return `${Math.round(clamped / (1024 * 1024))} MB`;
   }
 
+  const prevDlStates = new Map();
+  let dlToastBar = null;
+  let dlToastDismissed = false;
+  let dlToastEvent = null;
+  let dlToastEventTimer = null;
+
+  function ensureDlToastBar() {
+    if (dlToastBar || !webDownloads) return dlToastBar;
+    dlToastBar = document.createElement("aside");
+    dlToastBar.id = "web-dl-toast-bar";
+    dlToastBar.className = "web-dl-toast-bar";
+    dlToastBar.setAttribute("role", "status");
+    dlToastBar.setAttribute("aria-live", "polite");
+    dlToastBar.hidden = true;
+    document.body.appendChild(dlToastBar);
+    return dlToastBar;
+  }
+
+  function renderDownloadProgressBar() {
+    if (!webDownloads) return;
+    const bar = ensureDlToastBar();
+    if (!bar) return;
+    const items = state.downloads.items || [];
+    const activeItems = items.filter((it) => it && (it.state === "downloading" || it.state === "queued" || it.state === "preparing"));
+    if (activeItems.length && dlToastDismissed && !dlToastEvent) {
+      bar.hidden = true;
+      return;
+    }
+    if (!activeItems.length && !dlToastEvent) {
+      bar.hidden = true;
+      return;
+    }
+    if (state.tab === "descargas" && !dlToastEvent) {
+      bar.hidden = true;
+      return;
+    }
+
+    const canAskNotif = "Notification" in window && Notification.permission === "default";
+    if (dlToastEvent) {
+      const isErr = dlToastEvent.type === "failed";
+      bar.hidden = false;
+      bar.classList.toggle("is-error", isErr);
+      bar.classList.toggle("is-done", !isErr);
+      bar.innerHTML = `
+        <div class="web-dl-toast-row">
+          <div class="web-dl-toast-copy">
+            <div class="web-dl-toast-title">${esc(isErr ? "Error en la descarga" : "Descarga completada")}</div>
+            <div class="web-dl-toast-sub">${esc(dlToastEvent.label)}</div>
+          </div>
+          <button type="button" class="web-dl-toast-btn primary" data-dl-toast-open>Ver</button>
+          <button type="button" class="web-dl-toast-close" data-dl-toast-close aria-label="Cerrar">${ICONS.clear}</button>
+        </div>`;
+      bar.querySelector("[data-dl-toast-open]")?.addEventListener("click", () => {
+        dlToastEvent = null;
+        clearTimeout(dlToastEventTimer);
+        bar.hidden = true;
+        switchTab("descargas");
+      });
+      bar.querySelector("[data-dl-toast-close]")?.addEventListener("click", () => {
+        dlToastEvent = null;
+        clearTimeout(dlToastEventTimer);
+        bar.hidden = true;
+      });
+      return;
+    }
+
+    const current = activeItems.find((it) => it.state === "downloading") || activeItems[0];
+    const pct = Math.max(0, Math.min(100, Number(current.percent) || 0));
+    const title = current.episodeTitle || current.title || "Descarga";
+    const meta = [
+      current.state === "queued" ? "En cola" : `${pct}%`,
+      current.bytesDownloaded ? formatBytes(current.bytesDownloaded) : "",
+      activeItems.length > 1 ? `1 de ${activeItems.length}` : ""
+    ].filter(Boolean).join(" · ");
+    bar.hidden = false;
+    bar.classList.remove("is-error", "is-done");
+    bar.innerHTML = `
+      <div class="web-dl-toast-row">
+        <div class="web-dl-toast-copy">
+          <div class="web-dl-toast-title">${esc(title)}</div>
+          <div class="web-dl-toast-sub">${esc(meta)}</div>
+        </div>
+        <button type="button" class="web-dl-toast-btn" data-dl-toast-pause="${esc(current.downloadId)}" aria-label="Pausar">${ICONS.pause}</button>
+        <button type="button" class="web-dl-toast-btn primary" data-dl-toast-open>Ver</button>
+        <button type="button" class="web-dl-toast-close" data-dl-toast-close aria-label="Ocultar">${ICONS.clear}</button>
+      </div>
+      <div class="web-dl-toast-track"><div class="web-dl-toast-fill" style="width:${pct}%"></div></div>
+      ${canAskNotif ? `<div class="web-dl-toast-notif"><span>¿Mostrar progreso en notificaciones?</span><button type="button" data-dl-toast-notif>Activar avisos</button></div>` : ""}`;
+    bar.querySelector("[data-dl-toast-pause]")?.addEventListener("click", (e) => {
+      downloadBridge?.pauseDownload?.(e.currentTarget.dataset.dlToastPause);
+    });
+    bar.querySelector("[data-dl-toast-open]")?.addEventListener("click", () => {
+      switchTab("descargas");
+    });
+    bar.querySelector("[data-dl-toast-close]")?.addEventListener("click", () => {
+      dlToastDismissed = true;
+      bar.hidden = true;
+    });
+    bar.querySelector("[data-dl-toast-notif]")?.addEventListener("click", async () => {
+      await webDownloads?.requestNotificationPermission?.();
+      renderDownloadProgressBar();
+    });
+  }
+
   function applyDownloadsSnapshot(data) {
     const items = Array.isArray(data?.items) ? data.items : [];
     const totalBytes = Number(data?.totalBytes) || 0;
@@ -213,6 +318,26 @@
     const limitBytes = (rawLimit <= 0 || rawLimit > maxBytes) ? maxBytes : Math.max(minBytes, rawLimit);
     const freeDeviceBytes = typeof data?.freeDeviceBytes === "number" ? Math.max(0, data.freeDeviceBytes) : (state.downloads.freeDeviceBytes || 0);
     const limitReached = totalBytes >= limitBytes;
+    if (webDownloads) {
+      let hadNewActive = false;
+      for (const it of items) {
+        if (!it?.downloadId) continue;
+        const prev = prevDlStates.get(it.downloadId);
+        if ((prev === "downloading" || prev === "queued" || prev === "preparing") && (it.state === "completed" || it.state === "failed")) {
+          dlToastEvent = { type: it.state, label: it.episodeTitle || it.title || "Título" };
+          dlToastDismissed = false;
+          clearTimeout(dlToastEventTimer);
+          dlToastEventTimer = setTimeout(() => {
+            dlToastEvent = null;
+            renderDownloadProgressBar();
+          }, 5000);
+        } else if (!prev && (it.state === "downloading" || it.state === "queued")) {
+          hadNewActive = true;
+        }
+        prevDlStates.set(it.downloadId, it.state);
+      }
+      if (hadNewActive) dlToastDismissed = false;
+    }
     state.downloads = { totalBytes, limitBytes, freeDeviceBytes, storageEstimated: data?.storageEstimated, limitReached, items };
     state.downloadsById = new Map(items.map((it) => [it.downloadId, it]));
     const count = items.length;
@@ -228,6 +353,8 @@
     if (state.dlLimitOpen) {
       updateDownloadLimitSummary();
     }
+    window.dispatchEvent(new CustomEvent("openrtv:downloads-snapshot", { detail: state.downloads }));
+    renderDownloadProgressBar();
   }
 
   function syncDownloadsFromNative() {
@@ -367,6 +494,7 @@
   let previewMaxTimer = null;
   let heroObserver = null;
   let heroVisible = true;
+  let heroHovered = false;
   let searchDebounce = null;
   let autoRefreshTimer = null;
 
@@ -458,16 +586,17 @@
         if (!canStart()) return this.stop();
         const src = options.directUrl ? {
           type: /\.m3u8(?:$|[?#])/i.test(options.directUrl) ? "hls" : "mp4",
-          url: options.directUrl
+          url: options.directUrl,
+          hasAudio: false
         } : await API.getPreviewSource(card, {
-          preferAudio: web ? false : !state.previewMuted,
-          promotionalOnly: Boolean(web)
+          preferAudio: Boolean(options.preferAudio),
+          promotionalOnly: Boolean(options.promotionalOnly)
         }).catch(() => null);
         if (myToken !== this.token) return;
         if (!canStart()) return this.stop();
         if (!src?.url) return this.stop("unavailable");
         this.videoEl = videoEl;
-        this.activeHasAudio = !web && Boolean(src.hasAudio);
+        this.activeHasAudio = Boolean(options.allowAudio !== false && src.hasAudio);
         videoEl.muted = this.activeHasAudio ? state.previewMuted : true;
         videoEl.playsInline = true;
         videoEl.preload = "auto";
@@ -1009,26 +1138,32 @@
   function playHeroPreview(hero, card, automatic = false) {
     const video = hero.querySelector(".hero-video");
     const button = hero.querySelector('[data-action="hero-preview"]');
-    if (!video || !button || !state.isOnline || state.detailOpen || document.hidden) return;
+    if (!video || !state.isOnline || state.detailOpen || document.hidden || !card || card.mediaType === "audio" || card.isLive) return;
     const key = cardKey(card);
-    if (automatic && (!heroVisible || reducePreviewMotion.matches || navigator.connection?.saveData ||
-        !card.previewVideoUrl || webPreviewsPlayed.has(key))) return;
-    webPreviewsPlayed.add(key);
-    const label = button.querySelector(".hero-action-label");
+    if (automatic && (!heroVisible || reducePreviewMotion.matches || navigator.connection?.saveData || webPreviewsPlayed.has(key))) return;
+    if (automatic) webPreviewsPlayed.add(key);
+    const label = button?.querySelector(".hero-action-label");
     const feedback = hero.querySelector(".web-preview-status");
-    previewEngine.play(video, card, automatic ? 3000 : 0, {
-      directUrl: API.safeMediaUrl(card.previewVideoUrl),
+    const directUrl = automatic && card.previewVideoUrl ? API.safeMediaUrl(card.previewVideoUrl) : "";
+    previewEngine.play(video, card, automatic ? 1800 : 0, {
+      directUrl: directUrl || undefined,
+      preferAudio: !automatic && !state.previewMuted,
+      allowAudio: !automatic,
       canStart: () => !state.detailOpen && (!automatic || heroVisible),
       onState: (status) => {
         if (!video.isConnected) return;
         hero.classList.toggle("web-preview-playing", status === "playing");
-        const active = status === "loading" || status === "playing";
-        const action = status === "loading" ? "Cancelar avance" : status === "playing" ? "Detener avance" : "Ver avance";
-        label.textContent = action;
-        button.setAttribute("aria-label", action);
-        button.title = action;
-        button.querySelector("svg").outerHTML = active ? ICONS.stop : ICONS.preview;
-        feedback.textContent = status === "unavailable" && !automatic ? "El avance no está disponible." : "";
+        hero.classList.toggle("web-preview-has-audio", status === "playing" && Boolean(previewEngine.activeHasAudio));
+        if (button && label) {
+          const active = status === "loading" || status === "playing";
+          const action = status === "loading" ? "Cancelar avance" : status === "playing" ? "Detener avance" : "Ver avance";
+          label.textContent = action;
+          button.setAttribute("aria-label", action);
+          button.title = action;
+          const svg = button.querySelector("svg");
+          if (svg) svg.outerHTML = active ? ICONS.stop : ICONS.preview;
+        }
+        if (feedback) feedback.textContent = status === "unavailable" && !automatic ? "El avance no está disponible." : "";
       }
     });
   }
@@ -1064,7 +1199,8 @@
       ? `<div class="hero-media hero-media-out dir-${dirCls}" aria-hidden="true"><img class="hero-img" src="${esc(prevBackdrop)}" alt="" /></div>`
       : "";
 
-    heroEl.classList.toggle("hero-paused", !heroVisible || state.detailOpen);
+    heroEl.classList.toggle("hero-paused", !heroVisible || heroHovered || state.detailOpen);
+    heroEl.classList.remove("web-preview-playing", "web-preview-has-audio");
     heroEl.innerHTML = `
       ${outgoingHTML}
       <div class="hero-media${animate ? ` hero-enter-${dirCls}` : ""}">
@@ -1075,10 +1211,15 @@
         <video class="hero-video" id="hero-video" ${web ? "muted aria-hidden=\"true\"" : ""} playsinline preload="none"></video>
       </div>
       <div class="hero-scrim"></div>
+      ${state.heroItems.length > 1 ? `
+        <button type="button" class="hero-nav-btn prev" data-action="hero-prev" aria-label="Destacado anterior">${ICONS.chevronLeft}</button>
+        <button type="button" class="hero-nav-btn next" data-action="hero-next" aria-label="Siguiente destacado">${ICONS.chevronRight}</button>
+      ` : ""}
       <div class="hero-content${animate ? ` hero-content-enter-${dirCls}` : ""}">
         <div class="hero-eyebrow">
           <span>${esc(item.brand || (API.getActiveProvider?.()?.name || "OPEN RTV COLOMBIA"))}</span>
           ${item.badge ? `<span class="pill-live">${esc(item.badge)}</span>` : ""}
+          <span class="hero-preview-pill"><span class="hero-preview-dot"></span>AVANCE</span>
         </div>
         <h1 class="hero-title">${esc(item.title)}</h1>
         ${metaParts.length ? `<div class="hero-meta">${metaParts.join("")}</div>` : ""}
@@ -1097,9 +1238,9 @@
           <button class="btn btn-ghost btn-icon" data-action="toggle-list" data-card-key="${esc(k)}" aria-label="${listAction}" title="${listAction}">
             ${inList ? ICONS.check : ICONS.plus}
           </button>
-          ${web ? "" : `<button class="btn btn-ghost btn-icon" data-action="toggle-mute" aria-label="Silenciar o activar audio">
+          <button class="btn btn-ghost btn-icon${web ? " hero-mute-btn" : ""}" data-action="toggle-mute" aria-label="Silenciar o activar audio">
             ${state.previewMuted ? ICONS.mute : ICONS.sound}
-          </button>`}
+          </button>
         </div>
         ${web ? '<p class="web-preview-status" role="status"></p>' : ""}
       </div>
@@ -1125,12 +1266,13 @@
       playHeroPreview(heroEl, item, true);
     }
     clearInterval(heroRotateTimer);
-    if (!web && state.heroItems.length > 1) {
+    const rotateMs = web ? 14000 : 16000;
+    if (state.heroItems.length > 1 && !reducePreviewMotion.matches) {
       heroRotateTimer = setInterval(() => {
-        if (state.tab !== "inicio" || state.detailOpen || document.hidden || !heroVisible) return;
+        if (state.tab !== "inicio" || state.detailOpen || document.hidden || !heroVisible || heroHovered || heroEl.classList.contains("web-preview-playing")) return;
         state.heroIndex = (state.heroIndex + 1) % state.heroItems.length;
         renderHero({ animate: true, dir: 1 });
-      }, 16000);
+      }, rotateMs);
     }
   }
 
@@ -1220,11 +1362,58 @@
       lastDx = 0;
     }, { passive: true });
 
+    heroEl.addEventListener("mouseenter", () => {
+      heroHovered = true;
+      heroEl.classList.add("hero-paused");
+    });
+    heroEl.addEventListener("mouseleave", () => {
+      heroHovered = false;
+      heroEl.classList.toggle("hero-paused", !heroVisible || state.detailOpen);
+    });
+    heroEl.addEventListener("focusin", () => {
+      heroHovered = true;
+      heroEl.classList.add("hero-paused");
+    });
+    heroEl.addEventListener("focusout", (e) => {
+      if (!heroEl.contains(e.relatedTarget)) {
+        heroHovered = false;
+        heroEl.classList.toggle("hero-paused", !heroVisible || state.detailOpen);
+      }
+    });
     heroEl.addEventListener("touchcancel", () => {
       if (dragging) resetDrag();
       dragging = false;
       lastDx = 0;
     }, { passive: true });
+  }
+
+  function rowCarouselHTML(trackContent) {
+    return `<div class="row-carousel">
+      <button type="button" class="row-arrow row-arrow-prev" data-action="row-scroll" data-dir="-1" aria-label="Desplazar a la izquierda">${ICONS.chevronLeft}</button>
+      <div class="row-track">${trackContent}</div>
+      <button type="button" class="row-arrow row-arrow-next" data-action="row-scroll" data-dir="1" aria-label="Desplazar a la derecha">${ICONS.chevronRight}</button>
+    </div>`;
+  }
+
+  function bindRowCarousels(root) {
+    if (!root) return;
+    const carousels = root.querySelectorAll(".row-carousel");
+    carousels.forEach((carousel) => {
+      const track = carousel.querySelector(".row-track");
+      if (!track || track.dataset.carouselBound) return;
+      track.dataset.carouselBound = "1";
+      const update = () => {
+        const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+        carousel.classList.toggle("has-prev", track.scrollLeft > 4);
+        carousel.classList.toggle("has-next", maxScroll - track.scrollLeft > 4);
+      };
+      track.addEventListener("scroll", update, { passive: true });
+      if ("ResizeObserver" in window) {
+        const ro = new ResizeObserver(update);
+        ro.observe(track);
+      }
+      requestAnimationFrame(update);
+    });
   }
 
   function rowHeaderHTML(title, count, sectionType, sectionKey) {
@@ -1264,7 +1453,7 @@
       const items = results?.[period] || [];
       return `<section class="row-section"${web ? ` data-ranking-panel="${period}" aria-label="${title}"${period === periodSelected ? "" : " hidden"}` : ""}>
         ${web ? "" : rowHeaderHTML(title, items.length, "ranking", period)}
-        ${items.length ? `<div class="row-track">${items.map(({ card, rank }, i) => cardHTML(card, { rank, eager: !web && i < 4 })).join("")}</div>` : `<p class="ranking-empty">${message}</p>`}
+        ${items.length ? rowCarouselHTML(items.map(({ card, rank }, i) => cardHTML(card, { rank, eager: !web && i < 4 })).join("")) : `<p class="ranking-empty">${message}</p>`}
       </section>`;
     }).join("");
 
@@ -1301,22 +1490,44 @@
     const message = response ? "Todavía no hay reproducciones para este período." : "Ranking no disponible por ahora.";
     state.renderedRankings = { response, results, message };
     container.innerHTML = renderMarkup(results, message);
+    bindRowCarousels(container);
   }
 
   function paintHome(home) {
     state.lastHomeData = home;
-    state.heroItems = (home.hero || []).slice(0, 6);
-    state.currentRows = home.rows || [];
+    const rawHero = (home.hero || []);
+    const rawRows = (home.rows || []);
+    if (state.kidsMode) {
+      state.heroItems = rawHero.filter((c) => c && c.isKids).slice(0, 6);
+      state.currentRows = rawRows
+        .map((r) => Object.assign({}, r, { items: (r.items || []).filter((c) => c && c.isKids) }))
+        .filter((r) => r.items.length > 0);
+    } else {
+      state.heroItems = rawHero.slice(0, 6);
+      state.currentRows = rawRows;
+    }
+    if (!state.heroItems.length || state.heroIndex >= state.heroItems.length) {
+      state.heroIndex = 0;
+    }
+    if (state.kidsMode && !state.heroItems.length && !state.currentRows.length) {
+      appContent.innerHTML = `<div class="page-shell"><div class="state-box">
+        <h2>Sin contenido infantil en esta fuente</h2>
+        <p>El proveedor activo no tiene títulos marcados como infantiles. Cambia de fuente o sal del Modo Niños.</p>
+        <button class="btn btn-primary" data-action="kids-toggle">Salir de Modo Niños</button>
+      </div></div>`;
+      notifyNativeReady();
+      return;
+    }
     const cont = getContinueItems();
     const continueHTML = cont.length ? `<section class="row-section">
       ${rowHeaderHTML("Seguir viendo", cont.length, "continue", "continue")}
-      <div class="row-track">${cont.map((p, i) => cardHTML(p.card, { wide: true, eager: i < 3, sub: p.episodeTitle || `Reanudar ${formatMs(p.positionMs)}` })).join("")}</div>
+      ${rowCarouselHTML(cont.map((p, i) => cardHTML(p.card, { wide: true, eager: i < 3, sub: p.episodeTitle || `Reanudar ${formatMs(p.positionMs)}` })).join(""))}
     </section>` : "";
     const rows = state.currentRows.map((row, ri) => {
       if (!row.items || !row.items.length) return "";
       return `<section class="row-section">
         ${rowHeaderHTML(row.title, row.items.length, "row", row.id || String(ri))}
-        <div class="row-track">${row.items.map((c, ci) => cardHTML(c, { eager: !web && ri === 0 && ci < 4 })).join("")}</div>
+        ${rowCarouselHTML(row.items.map((c, ci) => cardHTML(c, { eager: !web && ri === 0 && ci < 4 })).join(""))}
       </section>`;
     }).filter(Boolean);
     const stats = window.RTVC_WEB || window.AndroidMobile;
@@ -1324,15 +1535,16 @@
     const rankings = !state.kidsMode && hasRankings ? '<div id="rankings-slot"></div>' : "";
     const shelves = web ? [rows[0] || "", rankings, ...rows.slice(1)] : [rankings, ...rows];
     appContent.innerHTML = `
-      <section id="hero-billboard" class="hero"></section>
+      ${state.heroItems.length ? '<section id="hero-billboard" class="hero"></section>' : ""}
       ${continueHTML}
       ${shelves.join("")}
-      ${web?.publicCatalog ? `<footer class="web-site-footer">
+      ${web?.publicCatalog && !state.kidsMode ? `<footer class="web-site-footer">
         <a class="web-footer-action" href="${esc(web.publicCatalog)}">Catálogo completo</a>
-        ${!state.kidsMode ? window.RTVC_ASSISTANT?.render(esc) || "" : ""}
+        ${window.RTVC_ASSISTANT?.render(esc) || ""}
       </footer>` : ""}`;
     renderHero();
     bindHeroSwipe();
+    bindRowCarousels(appContent);
     notifyNativeReady();
     if (!state.kidsMode && hasRankings) {
       const slot = document.getElementById("rankings-slot");
@@ -1487,19 +1699,21 @@
       return;
     }
     let paintedFromCache = false;
-    if (!force) {
+    if (!force && !state.kidsMode) {
       const cachedHome = API.getHomeCachedSync ? API.getHomeCachedSync() : null;
       if (cachedHome && (cachedHome.hero?.length || cachedHome.rows?.length)) {
         paintHome(cachedHome);
         paintedFromCache = true;
       }
     }
-    if (!paintedFromCache && (!state.heroItems.length || force) && !state.homeSectionView && !appContent.querySelector("[data-web-catalog-preview]")) {
+    if (!paintedFromCache && (!state.heroItems.length || force) && !state.homeSectionView && (state.kidsMode || !appContent.querySelector("[data-web-catalog-preview]"))) {
       appContent.innerHTML = skeletonHTML();
     }
     try {
       const prevSig = `${state.heroItems.map((h) => h.id).join(",")}|${state.currentRows.map((r) => `${r.id}:${r.items.length}`).join(",")}`;
-      const home = await API.getHome(Boolean(force));
+      const home = state.kidsMode && API.getKidsHome
+        ? await API.getKidsHome(Boolean(force))
+        : await API.getHome(Boolean(force));
       state.lastRefreshAt = Date.now();
       if (state.tab !== "inicio") return;
       if (home && home.noProvider) {
@@ -1509,8 +1723,12 @@
       }
       if (state.homeSectionView) {
         state.lastHomeData = home;
-        state.heroItems = (home.hero || []).slice(0, 6);
-        state.currentRows = home.rows || [];
+        state.heroItems = state.kidsMode
+          ? (home.hero || []).filter((c) => c && c.isKids).slice(0, 6)
+          : (home.hero || []).slice(0, 6);
+        state.currentRows = state.kidsMode
+          ? (home.rows || []).map((r) => Object.assign({}, r, { items: (r.items || []).filter((c) => c && c.isKids) })).filter((r) => r.items.length > 0)
+          : (home.rows || []);
         renderHomeSectionView();
         return;
       }
@@ -1537,6 +1755,10 @@
   // ====== CATEGORY / EXPLORE ======
   async function renderExplore(catKey, showChips = true, force = false) {
     previewEngine.stop();
+    if (state.kidsMode) {
+      catKey = "infantil";
+      showChips = false;
+    }
     const meta = EXPLORE_CHIPS.find((c) => c.key === catKey) || EXPLORE_CHIPS[0];
     const chipsHTML = showChips ? `<div class="filter-chips">${EXPLORE_CHIPS.map((c) =>
       `<button class="filter-chip${c.key === meta.key ? " active" : ""}" data-action="explore-chip" data-cat="${c.key}">${c.label}</button>`
@@ -1573,10 +1795,11 @@
     </div>`;
     try {
       const data = await API.getCategory("podcast", force);
-      const items = data?.items || data || [];
+      const rawItems = data?.items || data || [];
+      const items = state.kidsMode ? rawItems.filter((c) => c && c.isKids) : rawItems;
       const grid = document.getElementById("pod-grid");
       if (!grid) return;
-      grid.innerHTML = items.length ? items.map((c, i) => cardHTML(c, { eager: i < 6 })).join("") : `<div class="state-box"><p>Sin pódcast disponibles.</p></div>`;
+      grid.innerHTML = items.length ? items.map((c, i) => cardHTML(c, { eager: i < 6 })).join("") : `<div class="state-box"><p>${state.kidsMode ? "No hay pódcast infantiles disponibles." : "Sin pódcast disponibles."}</p></div>`;
     } catch (_) {
       const grid = document.getElementById("pod-grid");
       if (grid) grid.outerHTML = `<div class="state-box"><p>Error al cargar pódcast.</p></div>`;
@@ -1593,12 +1816,14 @@
     </div>`;
     try {
       const channels = await API.getLiveChannels(force);
-      state.liveChannels = channels || [];
+      state.liveChannels = state.kidsMode ? (channels || []).filter((ch) => ch && ch.isKids) : (channels || []);
       state.lastLiveRefreshAt = Date.now();
       const wrap = document.getElementById("live-list");
       if (!wrap) return;
       if (!state.liveChannels.length) {
-        wrap.outerHTML = `<div class="state-box">
+        wrap.outerHTML = state.kidsMode
+          ? `<div class="state-box"><h3>Canales restringidos en Modo Niños</h3><p>Sal del Modo Niños para ver las señales en directo de tu proveedor.</p><button class="btn btn-primary" data-action="kids-toggle">Salir de Modo Niños</button></div>`
+          : `<div class="state-box">
           <h3>Sin canales en vivo</h3>
           <p>El proveedor activo no incluye señales en directo. Agrega una lista M3U o un proveedor compatible con TV en vivo.</p>
           <button class="btn btn-primary" data-action="open-providers">Gestionar proveedores</button>
@@ -1821,7 +2046,8 @@
   function renderDownloads() {
     previewEngine.stop();
     const prevScrollY = window.scrollY;
-    const items = state.downloads.items || [];
+    const rawItems = state.downloads.items || [];
+    const items = state.kidsMode ? rawItems.filter((it) => it && it.isKids !== false) : rawItems;
     const total = formatBytes(state.downloads.totalBytes);
     if (!items.length) {
       state.downloadsSeriesKey = null;
@@ -2279,11 +2505,11 @@
             ${ICONS.share}
           </button>
         </div>
-        <div class="reactions-row">
+        ${state.kidsMode ? "" : `<div class="reactions-row">
           <button class="reaction-btn" data-reaction="like" aria-pressed="false" aria-label="Me gusta" title="Me gusta">${ICONS.thumbUp} <span class="reaction-label">Me gusta</span> <span class="reaction-count" hidden></span></button>
           <button class="reaction-btn" data-reaction="dislike" aria-pressed="false" aria-label="No me gusta" title="No me gusta">${ICONS.thumbDown} <span class="reaction-label">No me gusta</span> <span class="reaction-count" hidden></span></button>
           <button class="btn btn-ghost btn-sm" id="btn-more-info" data-action="open-info" hidden>Ver más información</button>
-        </div>
+        </div>`}
         ${detail.synopsis ? `<p class="modal-synopsis${detail.synopsis.length > 260 ? " collapsed" : ""}" id="detail-syn">${esc(detail.synopsis)}</p>` : (loading ? `<p class="modal-synopsis">Cargando detalles…</p>` : "")}
         <div id="detail-sources-slot"></div>
         <div id="detail-cast-slot"></div>
@@ -2705,6 +2931,9 @@
       showToast(web ? "Esta sección necesita conexión." : "Sin conexión · Solo están disponibles tus descargas");
       return;
     }
+    if (state.kidsMode && ["peliculas", "series", "documentales"].includes(tab)) {
+      tab = "infantil";
+    }
     previewEngine.stop();
     if (tab !== "descargas") state.downloadsSeriesKey = null;
     state.homeSectionView = null;
@@ -2712,7 +2941,8 @@
     if (offlineGoDl) offlineGoDl.hidden = tab === "descargas";
     if (EXPLORE_CHIPS.some((c) => c.key === tab)) state.exploreCategory = tab;
     updateNavBadges();
-  applyOfflineUiState(state.isOnline, { notify: false });
+    applyOfflineUiState(state.isOnline, { notify: false });
+    renderDownloadProgressBar();
     window.scrollTo({ top: 0, behavior: "auto" });
     if (tab === "inicio") renderHome(Boolean(opts.force));
     else if (tab === "explorar") renderExplore(state.exploreCategory, true, Boolean(opts.force));
@@ -2727,8 +2957,11 @@
   function toggleKidsMode() {
     state.kidsMode = !state.kidsMode;
     writeJSON(STORAGE.kids, state.kidsMode);
+    state.heroIndex = 0;
+    state.homeSectionView = null;
+    state.lastHomeData = null;
     updateNavBadges();
-  applyOfflineUiState(state.isOnline, { notify: false });
+    applyOfflineUiState(state.isOnline, { notify: false });
     showToast(state.kidsMode ? "Modo Niños activado" : "Modo Niños desactivado");
     switchTab("inicio", { force: true });
   }
@@ -2795,6 +3028,18 @@
       const hero = btn.closest(".hero");
       if (previewEngine.videoEl === hero?.querySelector(".hero-video")) previewEngine.stop();
       else if (card && hero) playHeroPreview(hero, card);
+    } else if (action === "hero-prev" || action === "hero-next") {
+      if (state.heroItems.length > 1) {
+        const dir = action === "hero-next" ? 1 : -1;
+        state.heroIndex = (state.heroIndex + dir + state.heroItems.length) % state.heroItems.length;
+        renderHero({ animate: true, dir });
+      }
+    } else if (action === "row-scroll") {
+      const track = btn.closest(".row-carousel")?.querySelector(".row-track");
+      if (track) {
+        const dir = Number(btn.dataset.dir) || 1;
+        track.scrollBy({ left: dir * Math.max(240, Math.round(track.clientWidth * 0.82)), behavior: "smooth" });
+      }
     } else if (action === "hero-dot") {
       const nextIdx = Number(btn.dataset.idx) || 0;
       if (nextIdx !== state.heroIndex) {
@@ -2851,7 +3096,8 @@
         cmsBaseUrl: d.cmsBaseUrl || API.getActiveCmsBaseUrl?.() || "",
         duration: d.duration || "",
         synopsis: d.synopsis || "",
-        year: d._enriched?.year || d.techSheet?.year || ""
+        year: d._enriched?.year || d.techSheet?.year || "",
+        isKids: Boolean(d.isKids)
       });
     } else if (action === "dl-ep" && state.detailData) {
       const d = state.detailData;
@@ -2878,7 +3124,8 @@
             baseUrlHls: d.baseUrlHls || API.getBaseUrlHls(),
             duration: ep.duration || "",
             synopsis: ep.synopsis || d.synopsis || "",
-            year: d._enriched?.year || d.techSheet?.year || ""
+            year: d._enriched?.year || d.techSheet?.year || "",
+            isKids: Boolean(d.isKids)
           });
         }
       } else if (d.audios?.length) {
@@ -2894,7 +3141,8 @@
             mediaType: "audio",
             isLive: false,
             streamUrl: a.streamUrl || "",
-            duration: a.duration || ""
+            duration: a.duration || "",
+            isKids: Boolean(d.isKids)
           });
         }
       }
@@ -2920,7 +3168,8 @@
         cmsBaseUrl: d.cmsBaseUrl || API.getActiveCmsBaseUrl?.() || "",
         duration: ep.duration || "",
         synopsis: ep.synopsis || d.synopsis || "",
-        year: d._enriched?.year || d.techSheet?.year || ""
+        year: d._enriched?.year || d.techSheet?.year || "",
+        isKids: Boolean(d.isKids)
       }));
       if (!batch.length) showToast("Todos los capítulos ya están descargados o en cola.");
       else if (state.downloads.limitReached) {

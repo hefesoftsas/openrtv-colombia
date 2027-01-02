@@ -818,12 +818,10 @@
     try {
       if (state.tab === "inicio") {
         if (state.kidsMode) {
-          const kids = await API.getCategory("infantil");
+          const kids = await API.getKidsHome(false);
           if (token !== state.loadingToken) return;
-          state.heroItems = kids.items.slice(0, 5);
-          state.currentRows = [
-            { id: "kids_all", title: "Lo mejor para Niños", isWide: false, items: kids.items }
-          ];
+          state.heroItems = kids.hero || [];
+          state.currentRows = kids.rows || [];
         } else {
           const home = await API.getHome();
           if (token !== state.loadingToken) return;
@@ -842,7 +840,7 @@
       } else if (state.tab === "envivo") {
         const channels = await API.getLiveChannels();
         if (token !== state.loadingToken) return;
-        state.liveChannels = channels;
+        state.liveChannels = state.kidsMode ? (channels || []).filter((ch) => ch && ch.isKids) : channels;
         state.lastRefreshByTab[state.tab] = Date.now();
         renderLiveDOM();
         bindDynamicEvents();
@@ -924,11 +922,9 @@
         let nextHero = [];
         let nextRows = [];
         if (state.kidsMode) {
-          const kids = await API.getCategory("infantil", true);
-          nextHero = kids.items.slice(0, 5);
-          nextRows = [
-            { id: "kids_all", title: "Lo mejor para Niños", isWide: false, items: kids.items }
-          ];
+          const kids = await API.getKidsHome(true);
+          nextHero = kids.hero || [];
+          nextRows = kids.rows || [];
         } else {
           const home = await API.getHome(true);
           nextHero = home.hero;
@@ -956,7 +952,8 @@
           showToast("Catálogo actualizado");
         }
       } else if (tab === "envivo") {
-        const channels = await API.getLiveChannels(true);
+        const rawChannels = await API.getLiveChannels(true);
+        const channels = state.kidsMode ? (rawChannels || []).filter((ch) => ch && ch.isKids) : rawChannels;
         if (state.tab !== tab) return;
         state.lastRefreshByTab[tab] = Date.now();
         const nextSig = JSON.stringify(
@@ -3021,6 +3018,9 @@
   }
 
   function switchTab(tab) {
+    if (state.kidsMode && ["peliculas", "series", "documentales", "podcast"].includes(tab)) {
+      tab = "infantil";
+    }
     if (detailModal.classList.contains("open")) closeDetail();
     previewEngine.stop();
     state.tab = tab;

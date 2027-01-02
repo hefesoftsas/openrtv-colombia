@@ -23,9 +23,84 @@ function setupDownloads() {
   let storageInfo = {};
   let lastPublished = "";
   let lastBroadcast = 0;
+  let lastNotifAt = 0;
+  let lastNotifPct = -1;
+  let lastNotifId = "";
   let hlsReady;
 
-  function publish() {
+  const basePath = config.basePath || "/";
+  const notifIcon = basePath + "icons/openrtv-192.png";
+  const canNotify = () => "Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator;
+
+  async function syncDownloadNotification(items, eventInfo) {
+    if (!canNotify()) return;
+    let reg;
+    try { reg = await navigator.serviceWorker.ready; } catch { return; }
+    if (!reg?.showNotification) return;
+
+    if (eventInfo?.type === "completed") {
+      try {
+        await reg.showNotification("Descarga completada", {
+          body: `${eventInfo.label} ya está disponible sin conexión.`,
+          tag: "openrtv-download-done",
+          silent: false,
+          icon: notifIcon,
+          data: { path: basePath, tab: "descargas" }
+        });
+      } catch {}
+    } else if (eventInfo?.type === "failed") {
+      try {
+        await reg.showNotification("Error en la descarga", {
+          body: `${eventInfo.label}${eventInfo.message ? ` · ${eventInfo.message}` : ""}`,
+          tag: "openrtv-download-error",
+          silent: false,
+          icon: notifIcon,
+          data: { path: basePath, tab: "descargas" }
+        });
+      } catch {}
+    }
+
+    const activeItems = (items || []).filter(it => it && (it.state === "downloading" || it.state === "queued"));
+    if (!activeItems.length) {
+      lastNotifId = "";
+      lastNotifPct = -1;
+      try {
+        const list = await reg.getNotifications({ tag: "openrtv-download-progress" });
+        list.forEach(n => n.close());
+      } catch {}
+      return;
+    }
+
+    const current = activeItems.find(it => it.state === "downloading") || activeItems[0];
+    const pct = Math.max(0, Math.min(100, Number(current.percent) || 0));
+    const now = Date.now();
+    const changedId = current.downloadId !== lastNotifId;
+    const progressed = Math.abs(pct - lastNotifPct) >= 5;
+    if (!changedId && !progressed && now - lastNotifAt < 1500) return;
+
+    lastNotifId = current.downloadId;
+    lastNotifPct = pct;
+    lastNotifAt = now;
+    const label = current.episodeTitle || current.title || "Descarga";
+    const queueNote = activeItems.length > 1 ? ` · 1 de ${activeItems.length}` : "";
+    const statusText = current.state === "queued" ? "En cola" : `${pct}%`;
+    try {
+      await reg.showNotification(`Descargando: ${label}`, {
+        body: `${statusText}${queueNote}`,
+        tag: "openrtv-download-progress",
+        silent: true,
+        renotify: false,
+        icon: notifIcon,
+        data: { path: basePath, tab: "descargas", downloadId: current.downloadId },
+        actions: [{ action: "pause-download", title: "Pausar" }]
+      });
+    } catch {}
+  }
+
+  function publish(eventInfo) {
+    if (eventInfo) {
+      snapshot().then(data => syncDownloadNotification(data?.items || [], eventInfo)).catch(() => {});
+    }
     if (timer) return;
     timer = setTimeout(async () => {
       timer = undefined;
@@ -37,6 +112,7 @@ function setupDownloads() {
           data.freeDeviceBytes = Math.max(0, storageInfo.quota - storageInfo.usage);
           data.storageEstimated = true;
         }
+        syncDownloadNotification(data.items).catch(() => {});
         const serialized = JSON.stringify(data);
         if (serialized === lastPublished || !window.RTVC_MOBILE) return;
         lastPublished = serialized;
@@ -114,6 +190,7 @@ function setupDownloads() {
       signal.throwIfAborted();
       const local = new URL((config.basePath || "/") + "_offline/" + encodeURIComponent(id) + "/" + file, location.origin);
       await complete(id, token, local.href);
+      publish({ type: "completed", label: payload.episodeTitle || payload.title || "Título" });
     } catch (error) {
       if (!navigator.onLine || error instanceof TypeError || error.name === "TimeoutError" || error.temporary) {
         const message = error.temporary ? error.message : "No se pudo conectar con la fuente. Puedes reintentar la descarga.";
@@ -123,6 +200,7 @@ function setupDownloads() {
           ? "Se alcanzó el límite de descargas o la cuota del navegador. Libera espacio y reintenta."
           : error.message;
         await stopDownload(id, "failed", token, message).catch(() => {});
+        publish({ type: "failed", label: payload.episodeTitle || payload.title || "Título", message });
       }
     } finally {
       clearInterval(ping);
@@ -221,9 +299,40 @@ function setupDownloads() {
       }).catch(() => {});
     },
     setDownloadLimitBytes: bytes => setLimit(bytes).then(changed).catch(() => {}),
+    async requestNotificationPermission() {
+      if (!("Notification" in window)) return "unsupported";
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          const data = await snapshot();
+          syncDownloadNotification(data?.items || []).catch(() => {});
+        }
+        return perm;
+      } catch {
+        return "default";
+      }
+    },
     refresh
   };
-  channel?.addEventListener("message", () => { publish(); schedule(); });
+  function handleActionMessage(msg) {
+    if (msg?.type === "pause-download") {
+      cancel(msg.downloadId || active?.id, "paused");
+    } else if (msg?.type === "open-tab" && msg.tab) {
+      window.RTVC_MOBILE?.openTab?.(msg.tab);
+    } else {
+      publish();
+      schedule();
+    }
+  }
+  channel?.addEventListener("message", event => handleActionMessage(event.data));
+  navigator.serviceWorker?.addEventListener?.("message", event => handleActionMessage(event.data));
+  if (location.hash === "#descargas") {
+    const openDownloadsHash = () => {
+      if (window.RTVC_MOBILE?.openTab) window.RTVC_MOBILE.openTab("descargas");
+      else setTimeout(openDownloadsHash, 150);
+    };
+    setTimeout(openDownloadsHash, 150);
+  }
   window.addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   window.addEventListener("online", refresh);

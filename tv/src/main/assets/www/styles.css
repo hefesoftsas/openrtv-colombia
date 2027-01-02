@@ -337,6 +337,12 @@ body.kids-mode .kids-dot {
 body.kids-mode .kids-banner {
   display: flex;
 }
+body.kids-mode .rail-btn[data-tab="peliculas"],
+body.kids-mode .rail-btn[data-tab="series"],
+body.kids-mode .rail-btn[data-tab="documentales"],
+body.kids-mode .rail-btn[data-tab="podcast"] {
+  display: none;
+}
 
 /* ================= Fixed Top Preview Billboard ================= */
 .hero {

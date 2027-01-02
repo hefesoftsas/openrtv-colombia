@@ -90,7 +90,38 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const path = event.notification.data?.path;
+  const data = event.notification.data || {};
+  if (event.action === "pause-download") {
+    const message = { type: "pause-download", downloadId: data.downloadId || "" };
+    event.waitUntil((async () => {
+      try {
+        const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("openrtv-downloads") : null;
+        bc?.postMessage(message);
+        bc?.close();
+      } catch {}
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of clients) {
+        if (new URL(client.url).origin === self.location.origin) {
+          client.postMessage(message);
+        }
+      }
+    })());
+    return;
+  }
+  if (data.tab === "descargas") {
+    const destination = new URL(basePath + "#descargas", self.location.origin);
+    event.waitUntil((async () => {
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = clients.find((client) => new URL(client.url).origin === self.location.origin);
+      if (open) {
+        open.postMessage({ type: "open-tab", tab: "descargas" });
+        return open.focus();
+      }
+      return self.clients.openWindow(destination.href);
+    })());
+    return;
+  }
+  const path = data.path;
   const destination = new URL(/^\/titulo\/[1-9]\d{0,8}$/.test(path) ? path : basePath, self.location.origin);
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
